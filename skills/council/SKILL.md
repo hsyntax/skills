@@ -18,6 +18,8 @@ Use `orchestrator_capabilities` once per thread to resolve names like Fable or A
 2. Wait for all reviews before editing. Verify findings against the code, fix confirmed issues within scope, and run relevant checks.
 3. Repeat until every reviewer is satisfied with the same revision. Include prior findings, fixes, and reasons for rejecting suggestions in each new brief.
 
+**Fight scope creep.** Never add tests or helpers just to chase nits or higher scores. If review changes start to increase the size of the PR meaningfully, stop immediately and check with the user.
+
 If a reviewer is unavailable or a disagreement stalls, report the blocker without substituting reviewers.
 
 Summarize fixes, checks, and each reviewer’s verdict in chat.
