@@ -44,4 +44,6 @@ jobs:
           python3 -B evals/rust/grade.py --check-starter --timing
           python3 -B evals/rust/grade.py --check-reference --timing
       - name: Check pilot starters, references, mutations and workloads
-        run: python3 -B evals/rust/pilot.py --controls --output "$RUNNER_TEMP/controls.json"
+        run: |
+          python3 -B evals/rust/pilot.py --controls --output "$RUNNER_TEMP/controls.json"
+          python3 -B evals/rust/regressions.py

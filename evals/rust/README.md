@@ -17,9 +17,12 @@ python3 -B evals/rust/grade.py --check-reference --timing
 out=$(mktemp -d)
 mkdir "$out/grades"
 python3 -B evals/rust/pilot.py --controls --output "$out/grades/reference.json"
+python3 -B evals/rust/regressions.py
 ```
 
 The first run populates Cargo's cache. Use `CARGO_NET_OFFLINE=true` after that. CI runs these checks without agents. The pilot validates five failing starters, five working references, ten injected regressions, and two workloads per task. The starter must fail assertions in both profiles. The reference tests and independent contracts must each catch both defects. Reference formatting, Clippy, heap limits and workload answers must pass. CI has no speed threshold.
+
+The [grader regression suite](regressions.py) also runs five deliberately damaged submissions. It checks for tests that miss both mutations, a missing legacy test, a release-only error, a changed lockfile and an uncompilable library. A fault in one task must preserve results for the other four.
 
 | Task | What the user describes | What the operator measures |
 | --- | --- | --- |
