@@ -2,6 +2,8 @@
 
 Run the implementation pilot to see which engineering choices change when the same model gets the skill. Use [activation probes](activation/README.md) to check whether a host selects it. The [telemetry exercise](LEGACY.md) separately tests compliance with an explicit specification, including Loom and inline storage.
 
+The [first paired pilot](results/415/README.md) includes task scores, workload measurements and an analysis of where the rubric failed to distinguish solutions.
+
 All evaluation material lives outside the installed skill. Keep the grading checkout away from agents solving tasks. Cargo executes submitted code, including tests. Run unfamiliar submissions inside disposable, credential-free workers with resource limits. The local timeout and temporary copies provide no sandbox.
 
 ## Verify the grader
