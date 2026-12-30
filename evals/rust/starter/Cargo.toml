@@ -1,0 +1,15 @@
+[package]
+name = "telemetry"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+model = ["dep:loom"]
+
+[dependencies]
+loom = { version = "0.7", optional = true }
+smallvec = "1"
+
+[dev-dependencies]
+allocation-counter = "0.8"

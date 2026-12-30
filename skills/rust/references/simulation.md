@@ -6,6 +6,7 @@ Start with a concrete failure question. Which decisions can change the result? W
 |---|---|---|
 | Does an operation stop at its deadline? | [Paused Tokio time](../examples/deadline.md) | Controls Tokio timers in that runtime |
 | Do retries respect backoff after three timeouts? | [Scripted responses and seeded jitter](../examples/deterministic-simulation.md) | Checks the event histories supplied |
+| Can a retry race with a late duplicate? | [Seeded event simulation](../examples/event-simulation.md) runs the inbox handler under loss, duplication and reordering | Checks selected schedules with one tie break and bounded retries |
 | Can two threads both claim a ticket? | [Loom](../examples/model-checking.md#one-ticket-two-threads) | Explores executions using the instrumented synchronization primitives and configured bounds |
 | Can a duplicate message issue an extra credit? | [Stateright](../examples/model-checking.md#two-jobs-and-repeated-deliveries) | Checks the transition system you modeled |
 
@@ -16,6 +17,8 @@ Start with a concrete failure question. Which decisions can change the result? W
 3. If ordering matters, queue events with a virtual timestamp and stable sequence number. Pick the earliest event and advance directly to it. For simultaneous events either specify a tie break or enumerate both orders. Use an explicit budget for steps, outstanding events and simulated time.
 4. After each event check safety, such as at most one credit per request ID. Check reachability separately, such as observing the dropped reply and the retry. At completion check the promised result and outstanding work. Exhausting a budget before the required outcome is inconclusive.
 5. For broader coverage, generate schedules with a seeded generator. Log the seed, initial state, fault choices, event order and first failed invariant. Reduce a failure to a short literal script and keep it as a regression. Rerun from fresh state and verify the same trace.
+
+In the [inbox example](../examples/event-simulation.md), the network and timers belong to the simulator. The real handler owns deduplication. Check its public output against an independent list of first arrivals. Drain events after the first success to expose delayed side effects. When the sender itself is under test, drive its real timeout and retry decisions through the same queue.
 
 With [Tokio virtual time](https://tokio.rs/tokio/topics/testing), use `tokio::time::Instant` for observations. A busy loop can prevent automatic advancement. Synchronize on a channel or barrier before triggering the next event when the task must first reach a known point. Use a separate integration test for real sockets and OS scheduling.
 

@@ -54,3 +54,5 @@ Keep constructors responsible for invariants. Expose operations and views before
 For each external operation, state what can become visible before an error, what can be retried, and who cleans up. Make the owner responsible for joining tasks and closing resources on all exits. Use an explicit fallible completion method when the caller must observe an error. A destructor cannot return a failure.
 
 Test important adapter contracts on both the replacement and the real adapter. For example, a store that promises insert-if-absent should reject a second insert and retain the first value in both implementations. Exercise real transaction isolation, platform paths and network framing in dedicated integration tests. A fake can omit those behaviors without revealing it.
+
+Use a [shared contract test](../examples/store-contract.md) to run the same assertions against memory and a persistent adapter. For durable writes, define the [publication and recovery protocol](durability.md) before adding retries. Include failures between writes and after commit but before acknowledgement.

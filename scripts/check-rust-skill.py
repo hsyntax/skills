@@ -1,5 +1,6 @@
 """Run from any directory with Python 3.10+ and stable Cargo on PATH."""
 
+from collections import Counter
 import re
 import subprocess
 from pathlib import Path
@@ -20,6 +21,10 @@ PROJECTS = [
     },
     {"examples/deadline": ["src/lib.rs"]},
     {"examples/deterministic-simulation": ["src/lib.rs"]},
+    {"examples/event-simulation": ["src/lib.rs"]},
+    {"examples/shutdown": ["src/lib.rs"]},
+    {"examples/store-contract": ["src/lib.rs"]},
+    {"references/cargo": ["Cargo.toml", "src/lib.rs"]},
     {"examples/model-checking": ["src/lib.rs", "src/lib.rs"]},
     {
         "examples/inline-storage": ["src/lib.rs", "tests/storage.rs", "Cargo.toml", "benches/storage.rs"],
@@ -29,7 +34,66 @@ PROJECTS = [
 ]
 
 
+# Keep the expected inventory independent of the code under test. Removing a
+# test, marking it ignored or replacing it with another test must fail CI.
+TESTS = {
+    "frames": [
+        "tests::handles_split_headers_empty_records_and_exact_capacity",
+        "tests::rejects_truncation_and_oversize",
+        "counts_records_and_rejects_a_truncated_tail",
+        "missing_path_is_a_usage_error",
+    ],
+    "catalog": ["tests::routes_valid_missing_and_malformed_ids"],
+    "batch": [
+        "tests::limits_admission_and_drops_unfinished_work",
+        "tests::processes_each_input_on_success",
+    ],
+    "scores": [
+        "tests::breaks_ties_at_the_cutoff",
+        "tests::handles_fewer_than_three_names",
+        "tests::overflow_writes_nothing",
+        "tests::rejects_a_missing_score",
+        "tests::sums_before_ranking_and_breaks_ties_by_name",
+        "properties::agrees_with_full_sort",
+        "faults::failed_flush_reaches_the_caller",
+        "faults::partial_output_is_not_repeated",
+    ],
+    "deadline": [
+        "tests::deadline_drops_the_pending_operation",
+        "tests::returns_the_result_before_the_deadline",
+    ],
+    "retries": [
+        "tests::permanent_error_stops_immediately",
+        "tests::stops_after_four_timeouts",
+        "tests::succeeds_on_fourth_attempt",
+    ],
+    "delivery": ["tests::lost_reply_and_late_duplicate", "tests::replay_seeded_schedules"],
+    "outbox": [
+        "tests::overload_then_drain",
+        "tests::failure_preserves_accepted_work",
+        "tests::idle_shutdown",
+    ],
+    "queue": [
+        "tests::memory_contract",
+        "tests::sqlite_contract",
+        "tests::failed_enqueue_rolls_back_the_receipt",
+        "tests::lost_reply_survives_reopen",
+    ],
+    "adapter": ["tests::rejects_zero"],
+    "claims": ["deliveries::credits_are_idempotent", "interleavings::exactly_one_winner"],
+    "labels": [
+        "collapse_preserves_order_and_nonadjacent_repeats",
+        "four_runs_stay_inline_and_five_spill",
+        "two_labels_fit_the_record_budget",
+    ],
+    "runs": ["includes_the_final_run"],
+}
+
+
 def check_docs(docs):
+    policy = (SKILL / "agents/openai.yaml").read_text()
+    if not re.search(r"^policy:\n  allow_implicit_invocation: true$", policy, re.M):
+        raise ValueError("Rust must support implicit invocation")
     if not re.match(r"---\nname: rust\ndescription: [^\n]+\n---\n", docs["SKILL"]):
         raise ValueError("Missing Rust skill metadata")
     covered = {name for project in PROJECTS for name in project}
@@ -57,6 +121,19 @@ def cargo(directory, *args):
     subprocess.run(["cargo", *args], cwd=directory, check=True)
 
 
+def check_tests(project, expected, *flags):
+    result = subprocess.run(
+        ["cargo", "test", *flags, "--", "--format", "pretty", "--color", "never"],
+        cwd=project, stdout=subprocess.PIPE, text=True,
+    )
+    print(result.stdout, flush=True)
+    result.check_returncode()
+    passed = Counter(re.findall(r"^test (\S+) \.\.\. ok$", result.stdout, re.M))
+    wanted = Counter(expected)
+    if passed != wanted:
+        raise ValueError(f"{project.name} {flags}: missing {wanted - passed}, extra {passed - wanted}")
+
+
 def run_project(root, chapters, docs):
     setup = docs[next(iter(chapters))]
     new = re.search(r"^cargo new (.*)$", setup, re.M)
@@ -76,14 +153,26 @@ def run_project(root, chapters, docs):
         for dest, code in zip(paths, blocks, strict=True):
             file = project / dest
             file.parent.mkdir(parents=True, exist_ok=True)
+            if dest == "Cargo.toml" and "[dependencies]" in code:
+                # The adapter replaces cargo new's empty dependency section.
+                file.write_text(file.read_text().split("[dependencies]")[0] + code)
+                continue
             mode = "a" if file in written or dest == "Cargo.toml" else "w"
             with file.open(mode) as out:
                 out.write("\n" + code if mode == "a" else code)
             written.add(file)
 
-    cargo(project, "test")
+    expected = TESTS[project.name]
+    check_tests(project, expected)
+    if "references/cargo" in chapters:
+        cargo(project, "check", "--lib", "--no-default-features")
+        check_tests(project, expected, "--no-default-features")
+        check_tests(
+            project, [*expected, "tests::decodes_json"],
+            "--no-default-features", "--features", "json",
+        )
     if "examples/inline-storage" in chapters:
-        cargo(project, "test", "--release", "--test", "storage")
+        check_tests(project, expected, "--release", "--test", "storage")
         cargo(project, "test", "--bench", "storage")
         cargo(project, "run", "--example", "heap")
     if "examples/fuzzing" in chapters:
@@ -106,3 +195,6 @@ if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         for project in PROJECTS:
             run_project(Path(tmp), project, docs)
+        built = {p.name for p in Path(tmp).iterdir() if p.is_dir()}
+        if built != TESTS.keys():
+            raise ValueError(f"Project inventory mismatch: {built ^ TESTS.keys()}")

@@ -14,7 +14,14 @@ Use `cargo metadata --format-version 1 --no-deps` to identify members, default m
 
 ## Debug a feature mismatch
 
-Suppose a JSON adapter should be optional. In a package that owns its dependency declaration, expose the capability under a deliberate name.
+Suppose a JSON adapter should be optional. In a package that owns its dependency declaration, expose the capability under a deliberate name. To try this in isolation, create a library.
+
+```sh
+cargo new --lib adapter
+cd adapter
+```
+
+Replace the empty `[dependencies]` section in `Cargo.toml` with the following sections.
 
 ```toml
 [dependencies]
@@ -26,7 +33,39 @@ json = ["dep:serde_json"]
 
 Gate the adapter, its imports, re-exports and feature-specific tests together with `#[cfg(feature = "json")]`. Both branches of `if cfg!(feature = "json")` still type-check. Use `dep:` when supported by the project's MSRV to suppress the implicit dependency feature. Forward an optional dependency's feature with `dependency?/feature` if forwarding should leave the dependency optional.
 
-Exercise the consumer on its own before testing the workspace. Substitute the actual package and feature.
+Replace `src/lib.rs`. Keep the core usable without the adapter. Run a feature-specific test so a missing gate or misspelled feature cannot silently skip the new path.
+
+```rust
+pub fn valid_port(value: u16) -> Option<u16> {
+    (value != 0).then_some(value)
+}
+
+#[cfg(feature = "json")]
+pub fn read_port(input: &[u8]) -> serde_json::Result<Option<u16>> {
+    serde_json::from_slice(input).map(valid_port)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_zero() {
+        assert_eq!(valid_port(0), None);
+        assert_eq!(valid_port(1), Some(1));
+    }
+
+    #[cfg(feature = "json")]
+    #[test]
+    fn decodes_json() {
+        assert_eq!(read_port(b"443").unwrap(), Some(443));
+        assert_eq!(read_port(b"0").unwrap(), None);
+        assert!(read_port(b"65536").is_err());
+    }
+}
+```
+
+Exercise the consumer on its own before testing the workspace. Substitute `adapter` for `PACKAGE` here. Expect only `rejects_zero` in the default and minimal builds, and both tests with `json` enabled.
 
 ```sh
 cargo check -p PACKAGE --lib --no-default-features

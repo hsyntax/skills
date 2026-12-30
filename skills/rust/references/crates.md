@@ -40,6 +40,8 @@ For a large request stream, use [`StreamExt::buffer_unordered(n)`](https://docs.
 - **Spawned tasks** need an owner. With [`JoinSet`](https://docs.rs/tokio/latest/tokio/task/struct.JoinSet.html), inspect both `JoinError` and the task's own result. For graceful shutdown, signal [`CancellationToken`](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html) and drain `join_next()`. If aborting is acceptable, `abort_all()` still needs a drain to observe completion. Already running [`spawn_blocking`](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) work needs its own stop condition.
 - **Deadlines** can wrap an owned operation in `tokio::time::timeout`. It cannot preempt code that never yields. Use `#[tokio::test(start_paused = true)]` and the `test-util` feature for [deterministic timer tests](../examples/deadline.md).
 
+For a long-lived worker, use a bounded channel and decide what happens to submissions at capacity and during shutdown. The [queue and shutdown example](../examples/shutdown.md) keeps one write in flight, rejects excess input and finishes accepted work before returning the first error.
+
 ## Other packages
 
 | Task | Starting point |

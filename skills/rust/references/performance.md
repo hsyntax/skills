@@ -29,6 +29,19 @@ For an allocation-free operation, define whether it includes setup, growth, erro
 5. Use a profiler to locate the cost before tuning. For isolated operations use the project's benchmark harness or [Criterion](https://docs.rs/criterion/). Keep input preparation outside the timed region unless it is part of the workload. Consume results with `std::hint::black_box` when necessary.
 6. Check the end-to-end workload again. Report costs shifted to other callers, memory, binary size or compilation. Keep a regression test for the behavior the optimization could change. [Compare saved baselines](allocation-testing.md#timing-regressions) on a consistent runner.
 
+## Measure under load
+
+A microbenchmark measures the cost of one operation. A service can also spend time waiting for a connection, a lock or an available worker. Capture both when throughput or tail latency is the goal.
+
+1. Define the unit of work, request mix, payload distribution, deadline, acceptable failure rate and latency objective. Use an isolated deployment with production-like limits and a test dataset you can reset. Start with the same optimized binary, connection pool, worker count and queue capacity for each comparison. Use a separate load generator with enough headroom to maintain the schedule.
+2. Warm caches and pools separately. For arrivals independent of responses, schedule requests at a fixed offered rate. Record the scheduled time, actual dispatch and completion. Waiting for each response before scheduling the next can hide stalls under load. For a fixed population of users that really does wait, use that closed-loop workload and report concurrency.
+3. Ramp from light load to saturation in fixed steps. Hold each step long enough for representative tail samples. Follow a short burst with a return to normal traffic. Set abort limits for errors, queue depth, memory and duration. Stop if the generator falls behind and report the missed starts.
+4. At each step report offered, admitted, successful, rejected, timed-out and outstanding requests. Count retries separately. Report successful completions per second and p50, p95 and p99 end-to-end latency with sample counts. Show failures alongside successful latency. Track queue wait and service time separately. Merge compatible histograms before computing percentiles. Averaging per-worker percentiles loses the tail.
+5. Correlate rising latency with queue depth, in-flight work, pool waits, lock wait and hold time, CPU, allocations and resident memory. Repeat with one changed variable. More workers can increase contention. A larger queue can turn fast overload responses into slow timeouts.
+6. Check recovery. After the burst, verify the queue drains, latency returns to baseline and repeated bursts do not cause unbounded memory growth. Reconcile accepted work with completed, failed and still-pending work. Use the [shutdown example](../examples/shutdown.md) to check the ownership rules deterministically.
+
+For example, schedule 1,000 requests per second for 60 seconds. If 54,000 complete successfully and 6,000 are rejected with nothing pending, successful throughput is 900 per second and the rejection rate is 10%. A faster p99 among the successes alone cannot establish an improvement. Compare the same offered load, error budget and recovery window. Keep noisy load tests on controlled runners.
+
 ## Build profiles
 
 - **Iteration** — Use `cargo check -p PACKAGE` and focused tests. For slow builds inspect `cargo build -p PACKAGE --timings` and `cargo tree -e features` before changing profiles or adding tooling.

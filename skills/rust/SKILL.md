@@ -26,6 +26,9 @@ Use the [testing guide](references/testing.md) to choose the smallest checks tha
 | Partial or failed I/O | [Failure injection](examples/failure-injection.md) checks accepted bytes and propagates a failed flush |
 | Deadline or retry behavior | [Paused time](examples/deadline.md) verifies cancellation. [Deterministic simulation](examples/deterministic-simulation.md) controls responses, jitter and time |
 | Unexpected input shapes | [Fuzzing](examples/fuzzing.md) runs a bounded `cargo-fuzz` target against an independent calculation and replays an input |
+| Lost replies and reordered deliveries | [Event simulation](examples/event-simulation.md) replays a seeded schedule with duplicate and lost messages |
+| An accepted job disappears after restart | [Store contracts](examples/store-contract.md) exercise the same guarantees against memory and SQLite. Check [crash recovery](references/durability.md) |
+| Overload or cancellation strands work | [Shutdown](examples/shutdown.md) checks queue limits, draining and cleanup |
 | Concurrent access or protocol state | [Model checking](examples/model-checking.md) explores thread interleavings with Loom and duplicate deliveries with Stateright |
 
 For simulations and models, assert that the interesting state was reached, record decisions for replay and state the limits of the search. See [simulation and model checking](references/simulation.md).
@@ -104,7 +107,7 @@ See [crate selection](references/crates.md) and [task ownership and cancellation
 
 Use the [Cargo guide](references/cargo.md) for workspace changes, feature combinations, MSRV, cross-compilation and release checks. Reproduce the actual consumer configuration before widening features or updating dependencies.
 
-Use `cargo build -p PACKAGE --timings` to investigate slow builds. Build shipping binaries with `cargo build --release -p PACKAGE --bin NAME` or the project's production profile. Run the binary directly when timing it. Match deployment features and target. Benchmark [profile changes](references/performance.md#build-profiles) individually before keeping them.
+Use `cargo build -p PACKAGE --timings` to investigate slow builds. Build shipping binaries with `cargo build --release -p PACKAGE --bin NAME` or the project's production profile. Run the binary directly when timing it. Match deployment features and target. Benchmark [profile changes](references/performance.md#build-profiles) individually before keeping them. For services, [measure under load](references/performance.md#measure-under-load) through saturation and recovery.
 
 ## Diagnose before changing the API
 
