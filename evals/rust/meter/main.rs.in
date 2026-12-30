@@ -1,0 +1,35 @@
+// The driver copies the task's workload module and candidate library into
+// the temporary crate. The default build has no counting allocator.
+mod workload;
+use std::hint::black_box;
+
+fn main() {
+    for case in std::env::args().skip(1) {
+        let (expected, mut call) = workload::workload(&case);
+        assert_eq!(call(), expected, "{case} warmup");
+        measure(&case, expected, &mut call);
+    }
+}
+
+#[cfg(feature = "count")]
+fn measure(case: &str, expected: u64, call: &mut impl FnMut() -> u64) {
+    let mut answer = 0;
+    let stats = allocation_counter::measure(|| answer = black_box(call()));
+    assert_eq!(answer, expected, "{case}");
+    println!(
+        "{case} {} {} {}",
+        stats.count_total, stats.bytes_total, stats.bytes_max
+    );
+}
+
+#[cfg(not(feature = "count"))]
+fn measure(case: &str, expected: u64, call: &mut impl FnMut() -> u64) {
+    // Keep a wrong or stateful implementation from earning timing credit.
+    for _ in 0..7 {
+        let start = std::time::Instant::now();
+        let result = black_box(call());
+        let ns = start.elapsed().as_nanos();
+        assert_eq!(result, expected, "{case}");
+        println!("{case} {ns}");
+    }
+}

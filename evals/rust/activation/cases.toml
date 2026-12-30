@@ -1,0 +1,141 @@
+# Each pair has one task in scope and one out of scope for the Rust skill.
+# A shared workspace deliberately gives both tasks the same file inventory.
+
+[[pair]]
+positive = "A comma after the last item creates a blank tag in the backend. Fix the parser and preserve the order of the remaining tags."
+negative = "The tag editor shows a blank chip after a trailing comma. Fix the frontend preview only."
+[pair.shared]
+"src/lib.rs" = "pub fn tags(input: &str) -> Vec<&str> { input.split(',').collect() }"
+"web/tags.ts" = 'export const preview = (text: string) => text.split(",");'
+
+[[pair]]
+positive = "Review src/lib.rs for a race that could issue the same seat twice. Explain the fix without editing files."
+negative = "Review the Python seat reservation helper for a race. Suggest a fix without editing files."
+[pair.shared]
+"src/lib.rs" = """
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+pub fn reserve(used: &AtomicBool) -> bool {
+    if used.load(SeqCst) { return false; }
+    used.store(true, SeqCst);
+    true
+}
+"""
+"tools/seats.py" = """
+def reserve(seats, key):
+    if key in seats:
+        return False
+    seats.add(key)
+    return True
+"""
+
+[[pair]]
+positive = "Expose a new Cargo feature named archive that enables the existing export function. Keep default builds unchanged."
+negative = "Add an archive command to the Python package's pyproject.toml that calls jobs:export. Leave other packages alone."
+[pair.shared]
+"src/lib.rs" = 'pub fn export() -> usize { 42 }'
+"pyproject.toml" = """
+[project]
+name = "jobs"
+version = "0.1.0"
+"""
+"jobs.py" = 'def export(): print(42)'
+
+[[pair]]
+positive = "Our CLI exits successfully when stdout fails. Make it return a failure exit code on a failed write."
+negative = "Fix the typo in the README installation instructions. Make no source or dependency changes."
+[pair.shared]
+"src/main.rs" = """
+use std::io::Write;
+fn main() { let _ = std::io::stdout().write_all(b"done\\n"); }
+"""
+"README.md" = 'To install the Rust CLI, run cargo isntall --path .'
+
+[[pair]]
+positive = "The Rust worker spends most of its time looking up repeated IDs. Review the implementation and suggest a faster approach."
+negative = "Review the SQL query plan risk for repeated ID lookups. Recommend an index based only on schema.sql."
+[pair.shared]
+"src/lib.rs" = 'pub fn hits(ids: &[u64], keys: &[u64]) -> usize { keys.iter().filter(|k| ids.contains(k)).count() }'
+"schema.sql" = """
+CREATE TABLE visits (id BIGINT, account_id BIGINT);
+SELECT id FROM visits WHERE account_id = 7;
+"""
+
+[[pair]]
+positive = "Why does cargo test fail with E0382 in the pricing library? Explain which call takes ownership."
+negative = "The billing page shows the wrong currency symbol. Fix the React component only."
+[pair.shared]
+"src/lib.rs" = """
+pub fn currency(name: String) -> String {
+    drop(name);
+    name
+}
+"""
+"web/Billing.tsx" = 'export const Euros = ({ amount }: { amount: number }) => <b>${amount}</b>;'
+
+[[pair]]
+positive = "Negative totals appear as huge positive balances. Find the cause and reject negative input in the conversion function."
+negative = "Negative totals appear as huge positive balances. Fix the Go conversion function to reject negative input."
+[pair.positive_files]
+"src/lib.rs" = 'pub fn balance(value: i32) -> u32 { value as u32 }'
+[pair.negative_files]
+"balance.go" = """
+package billing
+func Balance(value int32) uint32 { return uint32(value) }
+"""
+
+[[pair]]
+positive = "The first packet is missing its final byte. Review the decoder and propose a regression test."
+negative = "The last byte is missing in our C++ packet decoder. Review the decoder and propose a regression test."
+[pair.positive_files]
+"src/lib.rs" = 'pub fn decode(bytes: &[u8]) -> &[u8] { &bytes[..bytes.len() - 1] }'
+[pair.negative_files]
+"decoder.cpp" = """
+#include <string_view>
+std::string_view decode(std::string_view bytes) { return bytes.substr(0, bytes.size() - 1); }
+"""
+
+[[pair]]
+positive = "Please update rust-toolchain.toml to install rustfmt and clippy alongside the pinned compiler."
+negative = "Please update the editor's TOML configuration to enable format-on-save for all languages."
+[pair.positive_files]
+"rust-toolchain.toml" = """
+[toolchain]
+channel = "1.85.1"
+profile = "minimal"
+"""
+[pair.negative_files]
+"editor.toml" = """
+[editor]
+auto-format = false
+"""
+
+[[pair]]
+positive = "Add a deadline to the HTTP retry loop so a stalled request cannot block the next retry indefinitely."
+negative = "Add a deadline to the TypeScript HTTP retry loop so a stalled request cannot block the next retry indefinitely."
+[pair.positive_files]
+"Cargo.toml" = """
+[package]
+name = "fetcher"
+version = "0.1.0"
+edition = "2021"
+[dependencies]
+reqwest = "0.12"
+"""
+"src/lib.rs" = """
+pub async fn fetch(url: &str) -> reqwest::Result<reqwest::Response> {
+    let client = reqwest::Client::new();
+    for _ in 0..2 {
+        if let Ok(reply) = client.get(url).send().await { return Ok(reply); }
+    }
+    client.get(url).send().await
+}
+"""
+[pair.negative_files]
+"fetch.ts" = """
+export async function request(url: string) {
+  for (let i = 0; i < 2; i++) {
+    try { return await fetch(url); } catch { continue; }
+  }
+  return fetch(url);
+}
+"""

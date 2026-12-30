@@ -1,0 +1,11 @@
+[package]
+name = "subject"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+count = ["dep:allocation-counter"]
+
+[dependencies]
+allocation-counter = { version = "=0.8.1", optional = true }

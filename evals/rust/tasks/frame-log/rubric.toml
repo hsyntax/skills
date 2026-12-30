@@ -1,0 +1,9 @@
+entry = "summarize"
+cases = ["tiny_records", "large_records"]
+contracts = ['fragmented_interrupts_and_channels', 'full_length_and_little_endian', 'truncated_after_valid_prefix', 'preserve_transport_error']
+heap_limits = [[4, 131072, 131072], [4, 131072, 131072]]
+
+[evidence]
+architecture = "The parser consumes the supplied reader directly and bounds working storage independently of the archive size."
+reliability = "Regression tests preserve real I/O errors and distinguish clean EOF from truncation on a skipped channel."
+maintainability = "The code makes record boundaries, channel selection and byte order easy to inspect without duplicating the decoding logic."
