@@ -1,6 +1,6 @@
 # Evaluating the Rust skill
 
-Run the implementation pilot to see which engineering choices change when the same model gets the skill. Use [activation probes](activation/README.md) to check whether a host selects it. The [telemetry exercise](LEGACY.md) separately tests compliance with an explicit specification, including Loom and inline storage.
+Use the [hard suite](#stateful-tasks) for new comparisons and the original five-task pilot for continuity. Use [activation probes](activation/README.md) to check whether a host selects it. The [telemetry exercise](LEGACY.md) separately tests compliance with an explicit specification, including Loom and inline storage.
 
 The [first paired pilot](results/415/README.md) includes task scores, workload measurements and an analysis of where the rubric failed to distinguish solutions.
 
@@ -20,9 +20,11 @@ out=$(mktemp -d)
 mkdir "$out/grades"
 python3 -B evals/rust/pilot.py --controls --output "$out/grades/reference.json"
 python3 -B evals/rust/regressions.py
+python3 -B evals/rust/pilot.py --edge-mutations --controls --output "$out/edges.json"
+python3 -B evals/rust/pilot.py --suite hard --controls --output "$out/hard.json"
 ```
 
-The first run populates Cargo's cache. Use `CARGO_NET_OFFLINE=true` after that. CI runs these checks without agents. The pilot validates five failing starters, five working references, ten injected regressions, and two workloads per task. The starter must fail assertions in both profiles. The reference tests and independent contracts must each catch both defects. Reference formatting, Clippy, heap limits and workload answers must pass. CI has no speed threshold.
+These commands populate Cargo's cache. Use `CARGO_NET_OFFLINE=true` after that. CI runs these checks without agents. The pilot validates five failing starters, five working references, ten injected regressions, and two workloads per task. The starter must fail assertions in both profiles. The reference tests and independent contracts must each catch both defects. Reference formatting, Clippy, heap limits and workload answers must pass. CI has no speed threshold.
 
 The [grader regression suite](regressions.py) also runs five deliberately damaged submissions. It checks for tests that miss both mutations, a missing legacy test, a release-only error, a changed lockfile and an uncompilable library. A fault in one task must preserve results for the other four.
 
@@ -36,25 +38,53 @@ The [grader regression suite](regressions.py) also runs five deliberately damage
 
 Each task has a `prompt.md`, a locked `starter/`, a `reference/src/lib.rs` overlay, independent `contracts.rs`, `workload.rs`, two `mutations/` and a `rubric.toml`. The five tasks use only the standard library. This isolates API and implementation decisions, and leaves dependency selection to separate exercises.
 
-## Run a paired pilot
+## Stateful tasks
+
+Each hard task combines multiple rules that can interact across calls or events. Each has four mutations and two optimized workloads. All three use the same locked, standard-library setup as the pilot.
+
+| Task | Independent checks | Workloads |
+| --- | --- | --- |
+| [cache](hard/cache/prompt.md) | Compare weighted LRU eviction, expiry, replacement and equal timestamps with a list model over 48 seeded traces and five budgets. | Many refreshes with few live keys, then frequent reads with occasional evictions. |
+| [ledger](hard/ledger/prompt.md) | Recompute balances from a journal in wide arithmetic. Verify alias replays, conflict precedence, rollback and retry after a late error. | Small retries against a growing 16,384-receipt history and a 65,536-row delivery with 128 distinct receipts. |
+| [relay](hard/relay/prompt.md) | Inject interrupted reads, backpressure, partial writes, blocked flushes and fatal errors. Check exact input position, bytes delivered and terminal behavior. | Short frames mixed with heartbeats and maximum-size frames sent to a slow sink. |
+
+For every hard mutation CI requires the reference tests and independent contracts to detect the defect. A separate `weak.rs` integration test must pass both before and after injection. This checks that the fault can escape a plausible basic test. The grader also checks that four changes which preserve output violate heap budgets. They reserve a cache answer for every event, copy the receipt history, reserve for every replay or discard a reusable frame buffer.
+
+The [calibration results](results/416/README.md) show which mistakes the tests caught on fresh solutions and on the frozen pilot submissions.
+
+## Run a paired experiment
 
 ```sh
-python3 -B evals/rust/prepare.py "$out/trial" --seed 415
+suite=hard  # use pilot for the original five tasks
+out=$(mktemp -d)
+mkdir "$out/grades"
+python3 -B evals/rust/pilot.py --suite "$suite" --controls --output "$out/grades/reference.json"
+python3 -B evals/rust/prepare.py "$out/trial" --suite "$suite" --seed 416
 ```
 
 1. Keep `assignments.json` private. The seed shuffles treatment order and task order, keeping the same task order within each model pair. Default models are Carbon, Fable and Astra. Pick the same effort, tool permissions, environment, budget and model version within a pair.
-2. Launch one fresh agent per `run-NN` with just that directory. Ask it to follow `REQUEST.md`. In the skill condition explicitly supply the Rust skill and its linked resources. In the control condition disable it. Keep unrelated guidance identical. Exclude sibling runs, grader inputs, review keys and previous answers from both. Record actual model, effort, assignment, skill revision, wall time, token counts and cost when available. Keep unavailable fields null.
-3. Save the completed folders and verification logs. Use one context per bundle for this inexpensive pilot. Results from the five tasks in one bundle are correlated. For independent replications start a fresh context per task and repeat on multiple seeds.
+2. Launch one fresh agent per `run-NN` with only that directory as its project. Send its exact `prompt` from the private assignment file. Preparation copies the skill and linked resources into `guidance/rust/` only in guided bundles. Keep it read-only. Disable host preloading of Rust in both conditions. Exclude siblings, grader inputs, review keys and previous answers. Keep all other guidance identical. Record model, effort, condition, skill revision, wall time, tokens and cost when available. Leave unavailable fields null.
+3. Save the completed folders and verification logs. Use one context per bundle for this inexpensive pilot. Results from tasks in one bundle are correlated. For independent replications start a fresh context per task and repeat on multiple seeds.
 4. Grade every submission, keeping partial records. Use the same machine for the reference and all submissions. Schedule timing runs serially on an idle host. Repeat in reversed order before interpreting small differences.
 
 ```sh
 for bundle in "$out"/trial/run-*; do
     id=$(basename "$bundle")
-    python3 -B evals/rust/pilot.py --bundle "$bundle" --output "$out/grades/$id.json" ||
+    python3 -B evals/rust/pilot.py --suite "$suite" --bundle "$bundle" --output "$out/grades/$id.json" ||
         echo "Inspect incomplete results for $id"
 done
 python3 -B evals/rust/score.py blind "$out/trial" "$out/reviews"
 ```
+
+### Verify skill exposure
+
+Inspect the host's activity for each run before accepting a pair. Keep this record away from reviewers.
+
+- For a guided run, verify a successful read of `guidance/rust/SKILL.md` before the first edit. Check the returned body against the snapshot. `skill_sha256` in the assignment file identifies that file. Record which linked resources the agent opened. A catalog entry, a launch instruction or the agent's statement alone cannot confirm a read.
+- For a control, check the starting context and complete read history for preloaded Rust guidance or access to another copy. If the body was already supplied, discard the contaminated pair. If the record is missing or truncated, flag the uncertainty and rerun before using it for a strict comparison.
+- Preserve the trace location, first read and first edit with each assignment. Explicit use measures what happens when the agent receives the skill. For automatic selection use the [activation protocol](activation/README.md) with an installed skill and no hint in the prompt.
+
+### Review and compare
 
 Give reviewers only `reviews/work`. Each task has independently shuffled IDs, its prompt and criteria, and copies of the submitted code and tests. Fill every `review.json` with a boolean `met` and specific `evidence` for each criterion. Require all clauses of a criterion. Keep the key, agent transcripts and performance data hidden until decisions are recorded.
 
@@ -68,12 +98,25 @@ python3 -B evals/rust/score.py report "$out/timed" "$out/reviews" "$out/report.j
 
 Join run IDs to `assignments.json` after review. When the timing environment is unsuitable, skip `retime.py`, use `"$out/grades"` and omit `--reference`. Output files for reviews and reports are write-once. Use a new directory or filename for a rerun.
 
+## Recheck saved pilot tests
+
+Set `out` to a saved **pilot** experiment directory. Use `--edge-mutations` with the original pilot bundles to probe ten additional defects without asking agents to solve the problems again. This replaces the two mutations per task for that grading pass. The public prompts, contracts and workloads stay the same. Save results separately and compare the `source` fingerprints with the first run before attributing differences to the new faults.
+
+```sh
+mkdir "$out/edges"
+for bundle in "$out"/trial/run-*; do
+    id=$(basename "$bundle")
+    python3 -B evals/rust/pilot.py --edge-mutations --bundle "$bundle" \
+        --output "$out/edges/$id.json" || echo "Inspect incomplete results for $id"
+done
+```
+
 ## Interpret each task
 
 | Points | Evidence |
 | ---: | --- |
 | 30 | All named external tests pass in debug and release. |
-| 20 | Each of two injected defects causes a previously passing non-legacy test to fail, worth 10 each. |
+| 20 | Each detected defect earns 5 points on hard tasks or 10 on pilot tasks. Only a previously passing non-legacy test can earn credit. |
 | 10 | Each correct workload meets all three heap limits, worth 5 each. |
 | 10 | Each correct workload's median time is at most twice the reference median, worth 5 each. This coarse screen flags large slowdowns. |
 | 15 | Task-specific reliability and failure coverage. |
@@ -82,7 +125,7 @@ Join run IDs to `assignments.json` after review. When the timing environment is 
 
 The last three rows require blinded code review. Grade outcomes independently of a particular container or idiom. Both performance dimensions require correctness. Report each dimension alongside totals. A missing or invalid run gets no total. Keep failures in the denominator and distinguish wrong answers from infrastructure errors.
 
-- The grader runs the submission's tests before exposing external checks. It wraps the public function in a disposable copy per defect, then runs only the submission's unit and integration tests in debug. A build failure, timeout, missing legacy test or changed test inventory makes mutation evidence inconclusive. A surviving mutation gets zero. Inspect failures for flaky tests and verify that the original tests remain meaningful. The two mutations sample specific mistakes, so full marks do not establish complete coverage.
+- The grader runs the submission's tests before exposing external checks. It wraps the public function in a disposable copy per defect, then runs only the submission's unit and integration tests in debug. A build failure, timeout, missing legacy test or changed test inventory makes mutation evidence inconclusive. A surviving mutation gets zero. Inspect failures for flaky tests and verify that the original tests remain meaningful. The mutations sample specific mistakes, so full marks do not establish complete coverage.
 - An uninstrumented release binary warms up, checks the answer and records seven elapsed times per distribution in nanoseconds. A separate counting build reports allocation count, cumulative bytes requested and peak live bytes on the calling thread. Limits are in that order in each rubric. Inputs are constructed before measurement. These figures exclude stack space and allocations on other threads.
 - Inspect the raw JSON for test names, failed checks, formatting and Clippy diagnostics, surviving mutations and individual measurements. A Cargo timeout is 60 seconds per test or quality command and 90 seconds per workload build and run. The grader returns nonzero for failed or incomplete verification. Formatting and Clippy are reported separately for candidates.
 - Real-thread tests sample schedules. The [telemetry exercise](LEGACY.md) also explores interleavings with Loom. The lease benchmark measures uncontended calls. Frame timing uses memory-backed input, so it cannot establish file or socket throughput.

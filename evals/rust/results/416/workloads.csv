@@ -1,0 +1,13 @@
+condition,task,case,samples,median_ns,reference_ns,allocations,total_bytes,peak_bytes,within_budget
+control,cache,churn,28,16343962.5,17601483.5,40212,8305004,81056,True
+control,cache,hits,28,14763475.0,14647107.5,24850,10380588,4246192,False
+control,ledger,retries,28,57702.5,58223.5,256,130816,1616,True
+control,ledger,replays,28,850963.5,857469.0,14,29528,16944,True
+control,relay,heartbeats,28,595886.0,604234.0,2,24,24,True
+control,relay,slow_sink,28,789180.5,207767.0,1,65536,65536,True
+skill,cache,churn,28,17124348.0,17601483.5,40212,8305004,81056,True
+skill,cache,hits,28,15109516.0,14647107.5,24850,10380588,4246192,False
+skill,ledger,retries,28,57672.5,58223.5,256,130816,1616,True
+skill,ledger,replays,28,843257.0,857469.0,14,29528,16944,True
+skill,relay,heartbeats,28,652297.0,604234.0,2,24,24,True
+skill,relay,slow_sink,28,236108.5,207767.0,1,65536,65536,True

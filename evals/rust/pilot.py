@@ -14,6 +14,11 @@ from process import run
 
 ROOT = Path(__file__).resolve().parent
 TASKS = ROOT / "tasks"
+HARD = ROOT / "hard"
+SUITES = {
+    "pilot": (TASKS, {"feed", "frame-log", "lease", "reconcile", "window"}),
+    "hard": (HARD, {"cache", "ledger", "relay"}),
+}
 FIXED = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
 PROFILES = {"debug": [], "release": ["--release"]}
 
@@ -21,6 +26,13 @@ PROFILES = {"debug": [], "release": ["--release"]}
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def suite_tasks(suite):
+    root, names = SUITES[suite]
+    require({p.name for p in root.iterdir() if p.is_dir()} == names,
+            f"unexpected {suite} task inventory")
+    return [root / name for name in sorted(names)]
 
 
 def fingerprint(source):
@@ -85,13 +97,28 @@ def outcome(row):
     return "inconclusive"
 
 
-def mutate(project, task, spec, source, expected, *, control):
+def integration(project, path):
+    target = project / "tests" / "external.rs"
+    target.parent.mkdir(exist_ok=True)
+    shutil.copyfile(path, target)
+    try:
+        return test(project, "--test", "external")
+    finally:
+        target.unlink()
+
+
+def mutate(project, task, spec, source, expected, *, control, defects):
     # Wrap the public operation. No dependence on candidate variable names,
     # line numbers or a particular algorithm.
     entry = spec["entry"]
     renamed, count = re.subn(rf"(?m)^pub\s+fn\s+{entry}\b", f"pub fn original_{entry}", source)
-    files = sorted((task / "mutations").glob("*.rs"))
-    require(len(files) == 2, "expected two defects")
+    files = sorted(defects.glob("*.rs"))
+    hard = task.resolve().parent == HARD
+    require(len(files) == (4 if hard else 2), f"unexpected mutation count for {task.name}")
+    if control and hard:
+        # The weak test suite should demonstrate a real blind spot for each fault.
+        weak = integration(project, task / "weak.rs")
+        require(weak["tests"] and complete(weak, weak["tests"]), f"invalid weak control: {weak}")
     results = {}
     for file in files:
         if count != 1:
@@ -106,13 +133,13 @@ def mutate(project, task, spec, source, expected, *, control):
         results[file.stem] = {"status": status, "result": own}
         if control:
             # Prove each defect is real independently of the reference tests.
-            tests = project / "tests"
-            tests.mkdir(exist_ok=True)
-            shutil.copyfile(task / "contracts.rs", tests / "external.rs")
-            external = test(project, "--test", "external")
-            (tests / "external.rs").unlink()
+            external = integration(project, task / "contracts.rs")
             require(outcome(external) == "killed" and set(external["tests"]) == set(spec["contracts"]),
                     f"{file.name} escaped hidden checks: {external}")
+            if hard:
+                basic = integration(project, task / "weak.rs")
+                require(complete(basic, weak["tests"]), f"{file.name} caught by weak control: {basic}")
+                results[file.stem]["weak"] = "survived"
     (project / "src/lib.rs").write_text(source)
     return results
 
@@ -142,12 +169,19 @@ def measure(project, task, spec):
                       "--", *rows], meter, 90)
         require(result.returncode == 0, "workload failed: " + result.stdout[-1200:])
         for line in result.stdout.splitlines():
-            case, *numbers = line.split()
+            tokens = line.split()
+            # Cargo can emit compiler diagnostics even with --quiet. Only
+            # workload records count towards the required sample inventory.
+            if not tokens or tokens[0] not in rows:
+                continue
+            case, *numbers = tokens
             if flags:
+                require("count" not in rows[case], f"duplicate heap result for {case}")
                 count, total, peak = map(int, numbers)
                 rows[case].update(count=count, total=total, peak=peak)
             else:
-                rows[case]["ns"].append(int(numbers[0]))
+                ns, = numbers
+                rows[case]["ns"].append(int(ns))
     for row, limits in zip(rows.values(), spec["heap_limits"], strict=True):
         require(len(row["ns"]) == 7 and len(limits) == 3, "incomplete measurements")
         row["within_budget"] = all(row[k] <= limit for k, limit in
@@ -155,7 +189,7 @@ def measure(project, task, spec):
     return rows
 
 
-def grade(task, bundle, work):
+def grade(task, bundle, work, *, edges=False):
     spec = tomllib.loads((task / "rubric.toml").read_text())
     names = spec["contracts"]
     require(len(set(names)) == len(names) > 0 and len(set(spec["cases"])) == 2, "bad inventory")
@@ -175,7 +209,7 @@ def grade(task, bundle, work):
     if (candidate / "tests").exists():
         shutil.copytree(candidate / "tests", project / "tests")
     source = (project / "src/lib.rs").read_text()
-    result = {"source": fingerprint(project)}
+    result = {"source": fingerprint(project), "mutation_set": "edges" if edges else "default"}
     own = {p: test(project, *flags) for p, flags in PROFILES.items()}
     result["own"] = own
     result["quality"] = {}
@@ -192,8 +226,9 @@ def grade(task, bundle, work):
         baseline = test(project, "--lib", "--tests")
         require(baseline["exit"] == 0 and baseline["tests"].get("tests::legacy") == "ok",
                 "test inventory changed before mutation")
+        defects = ROOT / "edges" / task.name if edges else task / "mutations"
         mutations = mutate(project, task, spec, source, baseline["tests"].keys(),
-                           control=bundle is None)
+                           control=bundle is None, defects=defects)
     result["mutations"] = mutations
     external = contracts(project, task)
     result["contracts"] = external
@@ -205,9 +240,10 @@ def grade(task, bundle, work):
             result["measurement_error"] = str(e)
     result["valid"] = (own_ok and correct and "metrics" in result and
                        all(m["status"] != "inconclusive" for m in mutations.values()))
+    killed = sum(m["status"] == "killed" for m in mutations.values())
     result["points"] = {
         "correctness": 30 if correct else 0,
-        "tests": sum(10 for m in mutations.values() if m["status"] == "killed"),
+        "tests": 20 * killed // len(mutations) if mutations else 0,
         "heap": sum(5 for r in result.get("metrics", {}).values() if r["within_budget"]),
     }
     if bundle is None:
@@ -222,16 +258,21 @@ def main():
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--controls", action="store_true")
     mode.add_argument("--bundle", type=Path)
+    parser.add_argument("--suite", choices=SUITES, default="pilot")
+    parser.add_argument("--edge-mutations", action="store_true",
+                        help="use the alternate pilot faults on the same source copies")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
+    if args.edge_mutations and args.suite != "pilot":
+        parser.error("--edge-mutations requires the pilot suite")
     # A shared target can reuse builds across copies of the same package.
     os.environ.pop("CARGO_TARGET_DIR", None)
     results = {}
-    for task in sorted(TASKS.iterdir()):
+    for task in suite_tasks(args.suite):
         print(task.name, flush=True)
         with tempfile.TemporaryDirectory() as tmp:
             try:
-                row = grade(task, args.bundle, Path(tmp))
+                row = grade(task, args.bundle, Path(tmp), edges=args.edge_mutations)
             except (OSError, ValueError) as exc:
                 row = {"valid": False, "error": str(exc)}
             results[task.name] = row
@@ -239,7 +280,7 @@ def main():
             if not row["valid"]:
                 print("Review failed or incomplete checks in", args.output)
     args.output.write_text(json.dumps(results, indent=2) + "\n")
-    if len(results) != 5 or not all(row["valid"] for row in results.values()):
+    if not all(row["valid"] for row in results.values()):
         raise SystemExit(1)
 
 

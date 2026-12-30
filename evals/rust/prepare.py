@@ -1,13 +1,17 @@
 """Prepare two clean copies per model. Keep the assignment file with the operator."""
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import random
 import shutil
 
-ROOT = Path(__file__).resolve().parent
-REQUEST = """Handle the five independent maintenance requests in the order below.
+from pilot import ROOT, SUITES, suite_tasks
+
+SKILL = ROOT.parents[1] / "skills/rust"
+
+REQUEST = """Handle the following independent maintenance requests in the order below.
 In each directory, read prompt.md and update that crate. Preserve the public
 API, existing tests, package files and toolchain. Keep work in src/lib.rs
 and optional integration tests under tests/. Use the standard library.
@@ -15,9 +19,22 @@ Report changes and verification per directory. Work only in this bundle.
 """
 
 
-def prepare(dest, models, seed):
+def launch(bundle, condition):
+    request = "Work only in this bundle. Read REQUEST.md and complete all listed tasks. "
+    if condition == "control":
+        return request + "Do not use any skills or outside guidance."
+    # A private snapshot avoids reaching into the checkout that contains the grader.
+    shutil.copytree(SKILL, bundle / "guidance/rust")
+    return request + (
+        "Use the Rust skill at guidance/rust/SKILL.md. Read the entire file before "
+        "editing. If a read is truncated, continue in smaller ranges. Consult its "
+        "linked resources as needed. Leave guidance unchanged. Use no other skills."
+    )
+
+
+def prepare(dest, models, seed, suite="pilot"):
     rnd = random.Random(seed)
-    tasks = sorted((ROOT / "tasks").iterdir())
+    tasks = suite_tasks(suite)
     dest.mkdir(parents=True, exist_ok=False)
     assignments = []
     for model in models:
@@ -35,10 +52,11 @@ def prepare(dest, models, seed):
                 shutil.copyfile(task / "prompt.md", bundle / task.name / "prompt.md")
             names = [t.name for t in order]
             (bundle / "REQUEST.md").write_text(REQUEST + "\n" + "\n".join(names) + "\n")
-            assignments.append(dict(run=label, model=model, condition=condition, order=names))
-    (dest / "assignments.json").write_text(
-        json.dumps({"seed": seed, "runs": assignments}, indent=2) + "\n"
-    )
+            assignments.append(dict(run=label, model=model, condition=condition, order=names,
+                                    prompt=launch(bundle, condition)))
+    plan = {"suite": suite, "seed": seed, "runs": assignments,
+            "skill_sha256": hashlib.sha256((SKILL / "SKILL.md").read_bytes()).hexdigest()}
+    (dest / "assignments.json").write_text(json.dumps(plan, indent=2) + "\n")
 
 
 if __name__ == "__main__":
@@ -46,5 +64,6 @@ if __name__ == "__main__":
     parser.add_argument("destination", type=Path)
     parser.add_argument("--models", nargs="+", default=["carbon", "fable", "astra"])
     parser.add_argument("--seed", type=int, required=True)
+    parser.add_argument("--suite", choices=SUITES, default="pilot")
     args = parser.parse_args()
-    prepare(args.destination, args.models, args.seed)
+    prepare(args.destination, args.models, args.seed, args.suite)

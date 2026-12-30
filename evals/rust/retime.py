@@ -6,7 +6,7 @@ from pathlib import Path
 import random
 import tempfile
 
-from pilot import TASKS, fingerprint, require, setup_meter
+from pilot import fingerprint, require, setup_meter, suite_tasks
 from process import run
 from score import read, write
 
@@ -56,7 +56,7 @@ def main():
     sources["reference"] = None
     results = {k: read(args.grades / f"{k}.json") for k in sources}
     rng = random.Random(plan["seed"])
-    for task in sorted(TASKS.iterdir()):
+    for task in suite_tasks(plan.get("suite", "pilot")):
         print(task.name, flush=True)
         with tempfile.TemporaryDirectory() as tmp:
             repeat(task, sources, results, Path(tmp), rng)

@@ -40,6 +40,17 @@ mod tests {
     }
 
     #[test]
+    fn first_error_is_decided_after_deduplication() {
+        let rows = [
+            (1, "N", i64::MIN),
+            (1, "north", i64::MIN),
+            (1, "N", 1),
+            (2, "", 0),
+        ];
+        assert_eq!(totals(&rows), Err(2));
+    }
+
+    #[test]
     fn repeats_and_conflicts() {
         assert_eq!(
             totals(&[(0, "S", 9), (0, "south", 9), (1, "S", -9)]),

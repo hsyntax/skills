@@ -27,6 +27,7 @@ mod tests {
     #[test]
     fn shortest_then_earliest() {
         assert_eq!(burst(&[2, 3, 6, 7], 5), Some((2, 3)));
+        assert_eq!(burst(&[0, 2, 0, 2], 2), Some((1, 2)));
         assert_eq!(burst(&[0, 0], 0), Some((0, 1)));
         assert_eq!(burst(&[0, 0], 1), None);
         assert_eq!(burst(&[], 0), None);

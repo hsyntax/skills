@@ -23,6 +23,7 @@ mod tests {
 
     #[test]
     fn separators_and_signs() {
+        assert_eq!(reading("é|1|OK"), None);
         assert_eq!(reading("a|+1|OK"), None);
         assert_eq!(reading("a||OK"), None);
         assert_eq!(reading("a|0|OK"), Some(("a", 0)));

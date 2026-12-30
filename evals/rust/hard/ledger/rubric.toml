@@ -1,0 +1,9 @@
+entry = "post"
+cases = ["retries", "replays"]
+contracts = ["paired_rows_and_individual_retries", "debit_credit_limits_and_replays_at_extremes", "late_rejection_and_corrected_resubmission"]
+heap_limits = [[512, 320000, 32000], [64, 80000, 48000]]
+
+[evidence]
+architecture = "All posting and balance lookups share the existing account mapping. Temporary storage scales with new receipts, independent of committed history and replay volume."
+reliability = "Tests verify balances and receipt reuse after a late error, cross-call replay counts with aliases, and both debit and credit bounds."
+maintainability = "The validation order is clear and the code makes it easy to see why a failure leaves both balances and receipts intact."

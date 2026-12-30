@@ -41,6 +41,14 @@ mod tests {
     }
 
     #[test]
+    fn full_width_and_reduced_quota() {
+        let used = AtomicUsize::new(0);
+        assert_eq!(reserve(&used, usize::MAX, usize::MAX), Some(0));
+        assert_eq!(reserve(&used, 1, 8), None);
+        assert_eq!(used.load(Ordering::Relaxed), usize::MAX);
+    }
+
+    #[test]
     fn ranges_do_not_overlap() {
         let used = AtomicUsize::new(3);
         let start = std::sync::Barrier::new(4);

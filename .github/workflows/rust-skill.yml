@@ -47,3 +47,7 @@ jobs:
         run: |
           python3 -B evals/rust/pilot.py --controls --output "$RUNNER_TEMP/controls.json"
           python3 -B evals/rust/regressions.py
+      - name: Calibrate alternate mutations and stateful tasks
+        run: |
+          python3 -B evals/rust/pilot.py --edge-mutations --controls --output "$RUNNER_TEMP/edges.json"
+          python3 -B evals/rust/pilot.py --suite hard --controls --output "$RUNNER_TEMP/hard.json"

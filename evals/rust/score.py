@@ -8,7 +8,7 @@ import shutil
 from statistics import median
 import tomllib
 
-from pilot import TASKS, check_input, fingerprint, require
+from pilot import SUITES, check_input, fingerprint, require, suite_tasks
 
 WEIGHTS = {"reliability": 15, "architecture": 10, "maintainability": 5}
 
@@ -24,10 +24,11 @@ def write(path, obj):
 
 
 def blind(trial, dest):
-    runs = [r["run"] for r in read(trial / "assignments.json")["runs"]]
+    plan = read(trial / "assignments.json")
+    runs = [r["run"] for r in plan["runs"]]
     dest.mkdir(parents=True)
     mapping = {r: {} for r in runs}
-    for task in sorted(TASKS.iterdir()):
+    for task in suite_tasks(plan.get("suite", "pilot")):
         evidence = tomllib.loads((task / "rubric.toml").read_text())["evidence"]
         require(evidence.keys() == WEIGHTS.keys(), "incomplete rubric")
         folder = dest / "work" / task.name
@@ -74,14 +75,21 @@ def report(args):
     mapping = read(args.reviews / "key.json")
     reference = read(args.reference) if args.reference else None
     results = {}
+    experiments = set()
     for run, tasks in mapping.items():
         raw = read(args.grades / f"{run}.json")
-        require(set(raw) == set(tasks) == {p.name for p in TASKS.iterdir()}, "task mismatch")
+        require(raw.keys() == tasks.keys() and any(tasks.keys() == names for _, names in SUITES.values()),
+                "task mismatch")
+        if reference is not None:
+            require(reference.keys() == tasks.keys(), "reference task mismatch")
         results[run] = {}
         for name, code in tasks.items():
             folder = args.reviews / "work" / name / code
             review = read(folder / "review.json")
             row = raw[name]
+            if "points" in row:
+                experiments.add((frozenset(tasks), row.get("mutation_set", "default")))
+                require(len(experiments) == 1, "cannot compare different suites or mutation sets")
             if "source" in row:
                 require(fingerprint(folder) == row["source"], f"changed review for {run}/{name}")
             results[run][name] = (score(row, review, reference[name] if reference else None)

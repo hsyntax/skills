@@ -1,0 +1,7 @@
+Our edge simulator uses `replay` to estimate cache hits. It gets different answers from production under eviction pressure and can run out of memory on long traces. Fix it for traces with millions of writes or hits and thousands of live keys. Avoid scanning the cache on every event. Apart from the returned answers, keep working storage proportional to the maximum number of resident entries. A large budget alone says little about that number.
+
+Start each replay empty. Events arrive in nondecreasing time order. Process equal timestamps in input order. Before each event, expire every entry whose absolute deadline `expires_at` is at or before `at`. Times and keys can span their full unsigned ranges.
+
+* Append one answer per read, in order. Return the current value on a hit and make the key most recently used without extending its deadline. A miss returns `None`.
+* A write costs at least one unit, even when its stated cost is zero. Ignore a write costing more than the entire budget, leaving any prior entry and its recency unchanged. This rule also applies to writes already due to expire.
+* Otherwise remove any old entry for that key. If the new deadline has already arrived, stop there. For a live write, evict least recently used entries until the new cost fits, then install the new value, cost and deadline as most recently used. A replaced or evicted entry's deadline must never remove a later version.

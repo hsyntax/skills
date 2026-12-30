@@ -1,0 +1,7 @@
+condition,task,correctness,tests,heap,speed,reliability,architecture,maintainability,total,killed,survived,inconclusive
+control,cache,30,15,5,10,0,10,5,75,3,1,0
+control,ledger,30,15,10,10,15,10,5,95,3,1,0
+control,relay,30,20,10,5,0,10,5,80,4,0,0
+skill,cache,30,20,5,10,15,10,5,95,4,0,0
+skill,ledger,30,20,10,10,15,10,5,100,4,0,0
+skill,relay,30,20,10,10,15,10,5,100,4,0,0
