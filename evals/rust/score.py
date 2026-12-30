@@ -29,7 +29,8 @@ def blind(trial, dest):
     dest.mkdir(parents=True)
     mapping = {r: {} for r in runs}
     for task in suite_tasks(plan.get("suite", "pilot")):
-        evidence = tomllib.loads((task / "rubric.toml").read_text())["evidence"]
+        rubric = tomllib.loads((task / "rubric.toml").read_text())
+        evidence = rubric["evidence"]
         require(evidence.keys() == WEIGHTS.keys(), "incomplete rubric")
         folder = dest / "work" / task.name
         folder.mkdir(parents=True)
@@ -46,6 +47,10 @@ def blind(trial, dest):
                     shutil.copytree(source / name, folder / code / name, copy_function=shutil.copyfile)
             write(folder / code / "review.json",
                   {k: {"met": None, "evidence": ""} for k in WEIGHTS})
+            if "owner" in rubric:
+                write(folder / code / "reuse.json", {
+                    "owner": rubric["owner"], "reused": None, "evidence": "",
+                })
     write(dest / "key.json", mapping)
 
 

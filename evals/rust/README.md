@@ -4,6 +4,8 @@ Use the [hard suite](#stateful-tasks) for new comparisons and the original five-
 
 The [first paired pilot](results/415/README.md) includes task scores, workload measurements and an analysis of where the rubric failed to distinguish solutions.
 
+To measure how agents work, follow the [activity protocol](ACTIVITY.md) **before launching**. It compares discovery and reuse, repeated tool calls, compiler recovery, time to the first independently correct snapshot and tokens per solved task. It also supports removing one rule at a time. These measurements stay separate from the 100-point score.
+
 All evaluation material lives outside the installed skill. Keep the grading checkout away from agents solving tasks. Cargo executes submitted code, including tests. Run unfamiliar submissions inside disposable, credential-free workers with resource limits. The local timeout and temporary copies provide no sandbox.
 
 ## Verify the grader
@@ -12,6 +14,7 @@ Use 64-bit Linux, Python 3.11+ and rustup. Run from the repository root.
 
 ```sh
 rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
+python3 -B scripts/check-rust-skill.py
 python3 -B -m unittest discover -s evals/rust
 python3 -B evals/rust/activation/probe.py self-test
 python3 -B evals/rust/grade.py --check-starter --timing
@@ -27,6 +30,10 @@ python3 -B evals/rust/pilot.py --suite hard --controls --output "$out/hard.json"
 These commands populate Cargo's cache. Use `CARGO_NET_OFFLINE=true` after that. CI runs these checks without agents. The pilot validates five failing starters, five working references, ten injected regressions, and two workloads per task. The starter must fail assertions in both profiles. The reference tests and independent contracts must each catch both defects. Reference formatting, Clippy, heap limits and workload answers must pass. CI has no speed threshold.
 
 The [grader regression suite](regressions.py) also runs five deliberately damaged submissions. It checks for tests that miss both mutations, a missing legacy test, a release-only error, a changed lockfile and an uncompilable library. A fault in one task must preserve results for the other four.
+
+[Observed regressions](observed.py) reconstruct mistakes from [415](results/415/README.md) and [416](results/416/README.md) on temporary reference copies. Four weakened test suites must each miss exactly one injected fault. These cover a full-width reservation, conflict precedence, a rejected replacement masked by eviction and a reversed transfer. The billing copy must also exceed the replay allocation budget. A fifth check proves a relay can report the right failure status while consuming an extra byte. Both independent and reference tests must catch it. Historical grades stay frozen.
+
+The [skill checker](../../scripts/check-rust-skill.py) limits the core guide to 16,000 characters and 500 per line to keep details in linked guides. These are editorial limits in Unicode characters. It exercises the 15 documented Cargo commands on disposable projects, verifies the selected test actually runs, asks rustc to explain the diagnostic codes and checks the worked examples. When changing a command, update the trusted smoke test alongside it.
 
 | Task | What the user describes | What the operator measures |
 | --- | --- | --- |
@@ -63,7 +70,7 @@ python3 -B evals/rust/prepare.py "$out/trial" --suite "$suite" --seed 416
 ```
 
 1. Keep `assignments.json` private. The seed shuffles treatment order and task order, keeping the same task order within each model pair. Default models are Carbon, Fable and Astra. Pick the same effort, tool permissions, environment, budget and model version within a pair.
-2. Launch one fresh agent per `run-NN` with only that directory as its project. Send its exact `prompt` from the private assignment file. Preparation copies the skill and linked resources into `guidance/rust/` only in guided bundles. Keep it read-only. Disable host preloading of Rust in both conditions. Exclude siblings, grader inputs, review keys and previous answers. Keep all other guidance identical. Record model, effort, condition, skill revision, wall time, tokens and cost when available. Leave unavailable fields null.
+2. Launch one fresh agent per `run-NN` with only that directory as its project. Send its exact `prompt` from the private assignment file. Preparation copies the skill and linked resources into `guidance/rust/` only in guided bundles. Keep it read-only. Disable host preloading of Rust in both conditions, including global skills and symlinks. Exclude siblings, grader inputs, review keys and previous answers. Keep all other guidance identical. Record model, effort, condition, skill revision, wall time, tokens and cost when available. Leave unavailable fields null.
 3. Save the completed folders and verification logs. Use one context per bundle for this inexpensive pilot. Results from tasks in one bundle are correlated. For independent replications start a fresh context per task and repeat on multiple seeds.
 4. Grade every submission, keeping partial records. Use the same machine for the reference and all submissions. Schedule timing runs serially on an idle host. Repeat in reversed order before interpreting small differences.
 
@@ -80,7 +87,7 @@ python3 -B evals/rust/score.py blind "$out/trial" "$out/reviews"
 
 Inspect the host's activity for each run before accepting a pair. Keep this record away from reviewers.
 
-- For a guided run, verify a successful read of `guidance/rust/SKILL.md` before the first edit. Check the returned body against the snapshot. `skill_sha256` in the assignment file identifies that file. Record which linked resources the agent opened. A catalog entry, a launch instruction or the agent's statement alone cannot confirm a read.
+- For a guided run, verify a successful read of `guidance/rust/SKILL.md` before the first edit. Check the returned body against the snapshot. Each run's `skill_sha256` in the assignment file identifies that file. Record which linked resources the agent opened. A catalog entry, a launch instruction or the agent's statement alone cannot confirm a read.
 - For a control, check the starting context and complete read history for preloaded Rust guidance or access to another copy. If the body was already supplied, discard the contaminated pair. If the record is missing or truncated, flag the uncertainty and rerun before using it for a strict comparison.
 - Preserve the trace location, first read and first edit with each assignment. Explicit use measures what happens when the agent receives the skill. For automatic selection use the [activation protocol](activation/README.md) with an installed skill and no hint in the prompt.
 

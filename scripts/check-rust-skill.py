@@ -1,12 +1,84 @@
-"""Run from any directory with Python 3.10+ and stable Cargo on PATH."""
+"""Run from any directory with Python 3.10+ and stable Rust with rustfmt and Clippy."""
 
 from collections import Counter
+import os
 import re
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 SKILL = Path(__file__).resolve().parents[1] / "skills/rust"
+
+# Keep the core guide small. Move details into linked resources.
+MAX_CHARS = 16_000
+MAX_LINE = 500
+
+# Only run these trusted templates, never shell text from Markdown. Start with
+# both cargo new forms, then exercise the rest in the binary crate.
+CREATE = {"cargo new NAME": "tour", "cargo new --lib NAME": "library"}
+COMMANDS = (
+    "cargo check -p PACKAGE --all-targets",
+    "cargo test -p PACKAGE FILTER",
+    "cargo test -p PACKAGE --test TARGET FILTER",
+    "cargo test -p PACKAGE -- --list",
+    "cargo doc --no-deps --document-private-items",
+    "cargo build -p PACKAGE --timings",
+    "cargo build --release -p PACKAGE --bin NAME",
+    "cargo tree -d",
+    "cargo tree --workspace -i PACKAGE",
+    "cargo fmt --all -- --check",
+    "cargo check --workspace --all-targets",
+    "cargo clippy --workspace --all-targets -- -D warnings",
+    "cargo test --workspace",
+)
+
+
+def check_guide(guide):
+    longest = max(map(len, guide.splitlines()), default=0)
+    if len(guide) > MAX_CHARS or longest > MAX_LINE:
+        raise ValueError(f"SKILL.md has {len(guide)}/{MAX_CHARS} characters, "
+                         f"longest line {longest}/{MAX_LINE}. Move details into a linked guide.")
+    commands = set(re.findall(r"(?:^|`)(cargo [^`\n]+)", guide, re.M))
+    expected = set(CREATE).union(COMMANDS)
+    if commands != expected:
+        raise ValueError(f"Update the Cargo smoke test for {commands ^ expected}")
+    codes = set(re.findall(r"\bE[0-9]+\b", guide))
+    if not re.search(r"`rustc --explain E[0-9]{4}`", guide):
+        raise ValueError("Missing rustc --explain example")
+    for code in sorted(codes):
+        if len(code) != 5:
+            raise ValueError(f"Expected four digits in Rust diagnostic code {code}")
+        result = subprocess.run(["rustc", "--explain", code], capture_output=True)
+        if result.returncode or not result.stdout.strip():
+            raise ValueError(f"rustc could not explain {code}")
+
+
+def check_commands(root):
+    project = root / "tour"
+    env = dict(os.environ, CARGO_NET_OFFLINE="true", CARGO_TARGET_DIR=str(root / "target"))
+    for template, name in CREATE.items():
+        args = template.replace("NAME", name).split()
+        subprocess.run([*args, "--vcs", "none"], cwd=root, env=env, check=True)
+    (project / "tests").mkdir()
+    (project / "tests/cli.rs").write_text("""\
+#[test]
+fn starts() {
+    let status = std::process::Command::new(env!("CARGO_BIN_EXE_tour"))
+        .status()
+        .unwrap();
+    assert!(status.success());
+}
+""")
+    names = {"NAME": project.name, "PACKAGE": project.name, "TARGET": "cli", "FILTER": "starts"}
+    for template in COMMANDS:
+        args = [names.get(word, word) for word in template.split()]
+        result = subprocess.run(args, cwd=project, env=env, check=True,
+                                stdout=subprocess.PIPE, text=True)
+        if args[1] == "test":
+            expected = "starts: test" if "--list" in args else "test starts ... ok"
+            if expected not in result.stdout.splitlines():
+                raise ValueError(f"{template} missed the integration test")
+
 
 # Each group starts with a fresh Cargo project. Later chapters extend it.
 # Destinations follow Rust and TOML fences in reading order, appending to repeats.
@@ -96,6 +168,7 @@ def check_docs(docs):
         raise ValueError("Rust must support implicit invocation")
     if not re.match(r"---\nname: rust\ndescription: [^\n]+\n---\n", docs["SKILL"]):
         raise ValueError("Missing Rust skill metadata")
+    check_guide(docs["SKILL"])
     covered = {name for project in PROJECTS for name in project}
     for name, doc in docs.items():
         path = SKILL / f"{name}.md"
@@ -192,6 +265,8 @@ if __name__ == "__main__":
         for p in SKILL.rglob("*.md")
     }
     check_docs(docs)
+    with TemporaryDirectory() as tmp:
+        check_commands(Path(tmp))
     with TemporaryDirectory() as tmp:
         for project in PROJECTS:
             run_project(Path(tmp), project, docs)

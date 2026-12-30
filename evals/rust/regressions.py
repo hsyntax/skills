@@ -7,6 +7,7 @@ import sys
 import tempfile
 import tomllib
 
+from observed import observed_regressions
 from pilot import HARD, ROOT, TASKS, measure, require
 from prepare import prepare
 
@@ -84,3 +85,4 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as folder:
         exercise(Path(folder))
     heap_regressions()
+    observed_regressions()
