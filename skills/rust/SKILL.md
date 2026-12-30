@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Write, test, debug and ship Rust code. Use for .rs files, Cargo workspaces, features and cross-compilation, unsafe code and FFI, rustc or Clippy diagnostics, crate and data structure selection, allocation budgets, async services, profiling, benchmarks, release builds, property tests, deterministic simulation, failure injection, fuzzing and model checking.
+description: Write, review, test, debug, optimize and ship Rust code. Use when a task touches `.rs` files, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, a Cargo workspace or crate, Rust dependencies or features, rustc or Clippy diagnostics, or Rust performance, concurrency and memory management.
 ---
 
 # Rust
