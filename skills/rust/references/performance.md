@@ -12,6 +12,14 @@ Choose the simplest algorithm that does only the work the caller needs. Establis
 
 Preserve the required ordering, overflow behavior and input validation. Use a sequential implementation as a baseline. [Profile CPU and heap costs](allocation-testing.md#find-heap-and-cpu-costs) before tuning. For forced inlining, check binary size as well as throughput. For SIMD, preserve a portable path and compare short, tail and unaligned inputs against a scalar reference. For concurrency changes, check contention, cancellation and [interleavings](simulation.md).
 
+## Budget for ownership and synchronization
+
+Follow a typical request from input to output. Mark the points that allocate, copy, retain a larger owner or synchronize with another worker. Measure the full request as well as any isolated operation. [Common traps](traps.md#ownership-fixes-that-move-the-cost) include small slices pinning large buffers and eager fallback construction.
+
+For a read-mostly table, first try borrowing immutable state for a whole batch. If tasks outlive the caller, share one snapshot per task or batch. For updates, partition by key or gather per-worker changes before merging when the consistency contract allows it. If the operation must be atomic across keys, keep that invariant explicit. Test concurrent readers against a partially completed update.
+
+For an allocation-free operation, define whether it includes setup, growth, error formatting and output. A borrowed return value can still hide an allocating intermediate. Use [allocation checks](allocation-testing.md#enforce-a-hot-path-budget) with a known positive control and include the surrounding caller when checking steady-state reuse.
+
 ## Compare implementations
 
 1. Name the workload and deciding metric before editing. A batch job might care about total runtime and peak memory. A service might care about p95 response time under a fixed offered load.

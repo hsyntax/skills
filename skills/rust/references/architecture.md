@@ -33,6 +33,22 @@ For workflows that alternate decisions and I/O, keep each transition explicit. A
 
 Prefer a value before introducing a trait. Use `FnMut` when the operation needs to advance a script. A trait earns its place when several operations share a contract, such as beginning, applying and committing a transaction. Keep it near the consumer and express errors the consumer can act on. Avoid a global service registry or one context carrying every dependency.
 
+## Choose the API from the call site
+
+Sketch one real caller and one test before changing the signature. Identify who owns each value, how long the result lives, and which choices the caller should be free to change.
+
+| Caller's need | Design decision |
+|---|---|
+| Read data for the duration of a call | Accept a slice or a view. Let callers keep their `String`, `Vec`, array or inline storage. Accept `&mut [T]` for in-place changes and `&mut Vec<T>` only when the operation needs vector operations such as resizing |
+| Keep part of the input | Return a view tied only to the data it references. For `fn lookup<'a>(index: &'a Index, key: &str) -> Option<&'a Entry>` a temporary key can expire immediately. Avoid one lifetime spanning the key, index and unrelated configuration |
+| Reuse storage across calls | Accept a caller-owned buffer or writer. State whether the operation clears, appends or overwrites, what remains on error and whether retained views block the next call. The [reader](../examples/streaming.md) borrows only the output buffer |
+| Transfer a value into storage | Accept the owner by value and move it in. For a convenience parameter like `impl Into<PathBuf>`, convert once at the public edge. Use `TryFrom` when validation can fail and expose a useful error |
+| Inject one operation | Use `FnOnce` when the consumer invokes it at most once, `FnMut` for repeated calls that update state, or `Fn` for repeated calls through a shared reference. Add `Send`, `Sync` and `'static` only where the execution model requires each bound |
+| Use a known implementation in a hot loop | A generic parameter or argument-position `impl Trait` allows static dispatch. Keep the generic layer small when many types instantiate it. Return-position `impl Trait` can hide a single concrete iterator type |
+| Select a backend at runtime | Match an enum for a closed set. For open-ended implementations, use a dyn-compatible trait with `&dyn Trait` for a borrowed object or `Box<dyn Trait>` for ownership. Consider dispatch once per batch. Shared ownership is a separate decision |
+
+Keep constructors responsible for invariants. Expose operations and views before public fields. Check that a public signature does not accidentally commit downstream users to a storage crate, runtime or internal error type. When changing a public API, compile a small consumer that exercises the intended borrow scopes, conversions and error handling.
+
 ## Define the failure contract
 
 For each external operation, state what can become visible before an error, what can be retried, and who cleans up. Make the owner responsible for joining tasks and closing resources on all exits. Use an explicit fallible completion method when the caller must observe an error. A destructor cannot return a failure.

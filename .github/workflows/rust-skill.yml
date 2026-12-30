@@ -1,0 +1,30 @@
+name: Rust skill
+on:
+  pull_request:
+    paths:
+      - 'skills/rust/**'
+      - 'scripts/check-rust-skill.py'
+      - '.github/workflows/rust-skill.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'skills/rust/**'
+      - 'scripts/check-rust-skill.py'
+      - '.github/workflows/rust-skill.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check links and run Rust examples
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/rust-skill-target
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: python3 scripts/check-rust-skill.py

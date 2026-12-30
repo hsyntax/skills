@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Write, test, debug and ship Rust code. Use for .rs files, Cargo manifests and features, rustc or Clippy diagnostics, crate and data structure selection, allocation budgets, async services, profiling, benchmarks, release builds, property tests, deterministic simulation, failure injection, fuzzing and model checking.
+description: Write, test, debug and ship Rust code. Use for .rs files, Cargo workspaces, features and cross-compilation, unsafe code and FFI, rustc or Clippy diagnostics, crate and data structure selection, allocation budgets, async services, profiling, benchmarks, release builds, property tests, deterministic simulation, failure injection, fuzzing and model checking.
 ---
 
 # Rust
@@ -12,6 +12,8 @@ description: Write, test, debug and ship Rust code. Use for .rs files, Cargo man
 5. **Verify the result.** Iterate with `cargo test -p PACKAGE FILTER` and `cargo check -p PACKAGE --all-targets`. Confirm the intended tests actually ran. [Finish](#finish) with the project's build and test matrix. Report any failures and unverified combinations.
 
 For a new project use `cargo new NAME` or `cargo new --lib NAME`. For existing code use rust-analyzer's Go to Definition and Find All References, `rustup doc --std` for installed standard library docs and `cargo doc --no-deps --document-private-items` for local APIs.
+
+For a working starting point, follow the [streaming library](examples/streaming.md) into a [file CLI](examples/file-cli.md), build an [HTTP service](examples/http.md), or [bound concurrent operations](examples/bounded-work.md). Each includes tests.
 
 ## Choose tests by risk
 
@@ -48,11 +50,13 @@ Prefer domain names, short module-qualified paths and exhaustive matches on clos
 
 ## Ownership and failure
 
+[Design the API around its callers](references/architecture.md#choose-the-api-from-the-call-site). Tie output lifetimes only to the owner of the returned data. Choose static or dynamic dispatch from the workload and leave storage choices private.
+
 - By-value arguments move unless the type is `Copy`. Borrow for inspection. Return an owned value when the input owner is local. A lifetime annotation cannot extend storage. Use `Cow<'_, str>` when unchanged text can borrow and transformed text must own.
 - Reach for `Box<T>` for indirection, `Rc<T>` for shared ownership on one thread and `Arc<T>` across threads. `Arc` alone gives no synchronized mutation. Split disjoint borrows with `split_at_mut` or `iter_mut`. Keep lock guards in a short lexical block.
 - Use `Option<T>` for expected absence, `Result<T, E>` for failure and `Result<Option<T>, E>` for fallible lookup. Preserve the source error. Match only the condition you can recover from. A missing file may select defaults while a permission error should surface.
 - Use a typed error when callers branch on the cause. `?` can convert errors through `From`. Add operation and path context at the boundary that knows them. Reserve `expect` for a proven invariant and state why it holds.
-- Keep safe Rust as the default. At an existing unsafe boundary, identify the preconditions, explain how the caller meets them, and exercise the safe interface on boundary inputs.
+- Keep safe Rust as the default. At an existing unsafe boundary, identify the preconditions, explain how the caller meets them, and exercise the safe interface on boundary inputs. Review [unsafe invariants, FFI, build dependencies and TLS](references/safety.md) when crossing those boundaries.
 
 ## Everyday standard library
 
@@ -98,6 +102,8 @@ See [crate selection](references/crates.md) and [task ownership and cancellation
 
 ## Build and measure
 
+Use the [Cargo guide](references/cargo.md) for workspace changes, feature combinations, MSRV, cross-compilation and release checks. Reproduce the actual consumer configuration before widening features or updating dependencies.
+
 Use `cargo build -p PACKAGE --timings` to investigate slow builds. Build shipping binaries with `cargo build --release -p PACKAGE --bin NAME` or the project's production profile. Run the binary directly when timing it. Match deployment features and target. Benchmark [profile changes](references/performance.md#build-profiles) individually before keeping them.
 
 ## Diagnose before changing the API
@@ -111,6 +117,8 @@ Run `rustc --explain E0382` with the reported code. Start with the first error a
 | E0515, E0716 | Bind a temporary owner for local use. Return owned data if the owner cannot outlive the function |
 | E0277, E0599 | Check receiver type, trait imports, bounds, enabled features and duplicate crate versions with `cargo tree -d` |
 | Future isn't `Send` | Find the value live across `.await`. Finish guarded work in a block or transfer owned data before spawning |
+
+When code compiles but behaves poorly, check [common traps](references/traps.md) for accidental copies, quadratic scans, silent data loss, contention and cancellation. Reproduce the symptom before choosing a fix.
 
 ## Finish
 
