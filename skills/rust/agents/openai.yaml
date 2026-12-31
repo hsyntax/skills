@@ -1,0 +1,6 @@
+interface:
+  display_name: "Rust"
+  short_description: "Write, test, profile and ship idiomatic Rust"
+
+policy:
+  allow_implicit_invocation: true

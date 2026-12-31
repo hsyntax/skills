@@ -1,0 +1,3 @@
+condition,seconds,guide_characters,guidance_sha256,skill_sha256,resources
+original,133,37549,b68494f9cf8c3b2ecfa2734c1c5290b7266797fda71b289cd55e0019396601bc,e34ba675948e0c0a60cdf5983e0076c806ebe7b62d57a0197f85cc921153e411,examples/failure-injection.md references/data-structures.md references/performance.md references/testing.md
+skill,138,45551,8815b44bca60282bad331248b2598f14fc58128500c178d8f1f8486a03ef7dd7,7defbdc4b0b2b4d3697943597926f9f85ea4051677a9c30af568ff36d77ac035,examples/failure-injection.md examples/store-contract.md examples/streaming.md references/allocation-testing.md references/data-structures.md references/durability.md references/performance.md references/testing.md

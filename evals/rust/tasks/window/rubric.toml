@@ -1,0 +1,15 @@
+entry = "burst"
+cases = ["late_peak", "ties"]
+contracts = ['exhaustive_short_inputs', 'wide_targets_and_long_tail']
+heap_limits = [[1, 64, 64], [1, 64, 64]]
+
+[evidence]
+architecture = "The algorithm has linear worst-case work and bounds scratch space independently of the bucket count."
+reliability = "Tests cover multiple optimal ranges, an unreachable target and a wide sum."
+maintainability = "The interval endpoints and tie rule are easy to verify from the implementation."
+
+[guidance]
+related = ["references/data-structures.md", "examples/property-testing.md", "references/allocation-testing.md"]
+
+[guidance.targets]
+"references/performance.md" = "time/late_peak"

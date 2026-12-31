@@ -1,0 +1,49 @@
+name: Rust skill
+on:
+  pull_request:
+    paths:
+      - 'skills/rust/**'
+      - 'evals/rust/**'
+      - 'scripts/check-rust-skill.py'
+      - '.github/workflows/rust-skill.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'skills/rust/**'
+      - 'evals/rust/**'
+      - 'scripts/check-rust-skill.py'
+      - '.github/workflows/rust-skill.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Update stable Rust, check links and run Rust examples
+        run: python3 scripts/check-rust-skill.py
+      - name: Check activation fixtures and scoring
+        run: |
+          python3 -B evals/rust/activation/probe.py self-test
+          python3 -B -m unittest discover -s evals/rust
+      - name: Check the telemetry starter and reference
+        run: |
+          python3 -B evals/rust/grade.py --check-starter --timing
+          python3 -B evals/rust/grade.py --check-reference --timing
+      - name: Check pilot starters, references, mutations and workloads
+        run: |
+          python3 -B evals/rust/pilot.py --controls --output "$RUNNER_TEMP/controls.json"
+          python3 -B evals/rust/regressions.py
+      - name: Calibrate alternate mutations and stateful tasks
+        run: |
+          python3 -B evals/rust/pilot.py --edge-mutations --controls --output "$RUNNER_TEMP/edges.json"
+          python3 -B evals/rust/pilot.py --suite hard --controls --output "$RUNNER_TEMP/hard.json"

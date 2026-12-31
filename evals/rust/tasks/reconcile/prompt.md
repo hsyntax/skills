@@ -1,0 +1,3 @@
+Our billing export receives a batch of adjustments from several regional gateways. Retransmissions currently inflate the report. Fix `totals` to accept the same region names as the existing single-event importer and produce one signed sum per region, sorted by numeric region ID. Include regions whose total is zero. Batches can contain hundreds of thousands of events.
+
+A receipt number identifies one event across the batch. Ignore an exact repeat, including a repeat using another name for the same region. Reusing that number with a different region or amount is a conflict. Process in input order. On the first error, return its zero-based row index. Unknown region names, conflicts and running sums outside the i64 range are errors.
