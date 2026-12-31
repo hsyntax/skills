@@ -11,6 +11,10 @@ Run from CI's working directory. Cargo reads configuration there and in ancestor
 | Reproduction | `-p PACKAGE` with `--lib`, `--bin NAME` or `--test NAME`. Match features, profile, lockfile policy and target triple |
 | Platform | `--all-targets` includes examples, tests and benches for the selected platform. Cross-compile with `--target TRIPLE` |
 
+## Check the active profile
+
+On Cargo 1.101+, [`build.profile`](https://doc.rust-lang.org/cargo/reference/config.html#buildprofile) in `.cargo/config.toml` or `CARGO_BUILD_PROFILE` can override command defaults. Check parent directories and Cargo home too. An explicit `--profile NAME` or `--release` wins. Check the `Finished` line. Define the profile settings in the workspace root `Cargo.toml` under `[profile.NAME]`.
+
 ## Change a workspace deliberately
 
 - **Package** — Ship a library and thin binary together ([frames](../examples/streaming.md) and [its CLI](../examples/file-cli.md)). Split members for independent consumers, targets, feature boundaries or releases. Check callers with `cargo tree --workspace -i PACKAGE`.

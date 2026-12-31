@@ -20,6 +20,8 @@ In the [labels example](../examples/inline-storage.md), a fresh result with up t
 4. **Check the counter** — Include a known allocation. Test empty, typical, exact capacity and one beyond in debug and release. Counts describe this build. The [optimizer can elide allocations](https://doc.rust-lang.org/std/alloc/trait.GlobalAlloc.html). Never rely on counts for correctness or safety.
 5. **Check coverage** — The counter sees only the calling thread. Measure in each worker or use an isolated process-wide profiler. Async tasks can migrate. Even one test thread can start pools. List excluded allocators and native calls.
 
+A global allocator counter can miss buffers using an [explicit allocator](data-structures.md#size-the-output). Check the chosen allocator with a known allocation before trusting a zero count.
+
 For [filtered output](data-structures.md#size-the-output), fix the input length and select none, a few, most and all. Check `bytes_max` (peak live bytes) including the returned buffer. A low allocation count can hide an oversized result.
 
 ## Layout regressions

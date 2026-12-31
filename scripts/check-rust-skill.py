@@ -87,6 +87,7 @@ fn starts() {
 # Each group starts with a fresh Cargo project. Later chapters extend it.
 # Destinations follow Rust and TOML fences in reading order, appending to repeats.
 PROJECTS = [
+    {"examples/stdlib": ["src/lib.rs"] * 3},
     {"examples/streaming": ["src/lib.rs"], "examples/file-cli": ["src/main.rs", "tests/cli.rs"]},
     {"examples/http": ["src/main.rs"]},
     {"examples/bounded-work": ["src/lib.rs"]},
@@ -113,6 +114,11 @@ PROJECTS = [
 # Keep the expected inventory independent of the code under test. Removing a
 # test, marking it ignored or replacing it with another test must fail CI.
 TESTS = {
+    "std_patterns": [
+        "append_commits_the_whole_batch_or_keeps_the_prefix",
+        "split_preserves_the_tail_and_empty_fields",
+        "shared_reader_keeps_receive_exclusive",
+    ],
     "frames": [
         "tests::handles_split_headers_empty_records_and_exact_capacity",
         "tests::rejects_truncation_and_oversize",

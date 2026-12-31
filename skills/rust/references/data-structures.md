@@ -26,6 +26,8 @@ One ID per enabled row? Reserving `rows.len()` wastes space when few qualify. Fo
 
 Compare the extra scan with one pass and geometric growth from `Vec::new()`. Keep a single pass for streams or predicates with side effects. Check equal results, elapsed time and [peak live bytes](allocation-testing.md#enforce-a-hot-path-budget) on sparse and dense inputs.
 
+Allocator cost still dominates after sizing and reuse? On Rust 1.100+, accept an existing [`Allocator`](https://doc.rust-lang.org/std/alloc/trait.Allocator.html) and use [`Vec::with_capacity_in(n, alloc)`](../examples/stdlib.md#roll-back-a-partial-append) for that buffer. Compare with `Vec::with_capacity(n)` on the same optimized workload. Keep the process allocator unchanged.
+
 ## Choose an inline capacity
 
 The [labels example](../examples/inline-storage.md) keeps four runs inline and tests five. The [ranking example](../examples/scores.md) returns three winners. Its scratch buffer holds **every distinct name**.
@@ -38,6 +40,7 @@ The [labels example](../examples/inline-storage.md) keeps four runs inline and t
 ## Bytes, buffers and search
 
 - **Parsing** — Return subslices or offsets into one live buffer. Check UTF-8 boundaries. Copy a small field if it would keep a large request alive.
+- **First separator** — [`line.split_once(|&b| b == b'=')`](https://doc.rust-lang.org/std/primitive.slice.html#method.split_once) on `&[u8]` (1.101+) returns [two borrowed slices](../examples/stdlib.md#split-at-the-first-byte) or `None`. On older Rust use `splitn(2, …)` and check the second item.
 - **Frames** — `Vec<u8>` for one owner. To share immutable `Bytes`, check the frame length against the available bytes, then call `buf.split_to(n).freeze()` on [`BytesMut`](https://docs.rs/bytes/latest/bytes/struct.BytesMut.html). Budget for outstanding frames.
 - **Search** — [`memchr::memchr`](https://docs.rs/memchr/) for one byte, `memchr::memmem::find` for a substring, [`memmem::Finder`](https://docs.rs/memchr/latest/memchr/memmem/struct.Finder.html) for a repeated needle. Use the format parser for quoting, escaping and validation.
 
@@ -55,5 +58,6 @@ The [labels example](../examples/inline-storage.md) keeps four runs inline and t
 ## Parallel work and synchronization
 
 - **CPU** — Compare a sequential pass with [Rayon](https://docs.rs/rayon/) over independent chunks. Accumulate locally, then merge. Preserve order and floating-point reduction rules. Bound workers across the process, including the async runtime.
+- **Exclusive field** — Share a record whose [receiver](../examples/stdlib.md#share-metadata-while-keeping-the-receiver-exclusive) is only used through `&mut`? Wrap that field in [`std::sync::SyncView`](https://doc.rust-lang.org/std/sync/struct.SyncView.html) (1.101+). It keeps a non-`Sync` value inaccessible through shared references. It adds neither locking nor `Send`.
 - **Locks** — Reduce sharing and shorten critical sections. Drop blocking guards before `.await`. If lock cost dominates, compare [`parking_lot::Mutex`](https://docs.rs/parking_lot/latest/parking_lot/type.Mutex.html) and `std::sync::Mutex` under light and typical contention. Review panic recovery (`parking_lot` skips poisoning).
 - **Custom pools or lock-free structures** — Require a profile, a correctness argument and [concurrency tests](simulation.md).

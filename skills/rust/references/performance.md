@@ -56,6 +56,7 @@ At 1,000 requests/s for 60 s, 54,000 successes and 6,000 rejections give 900 suc
 ## Build profiles
 
 - **Iteration** — `cargo check -p PACKAGE` and focused tests. Slow build → `cargo build -p PACKAGE --timings` and `cargo tree -e features`.
+- **Unexpected optimization or disk use** — Check the [active profile](cargo.md#check-the-active-profile). For disposable builds, `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test --profile test` saves space with the usual test inheritance. Keep debug assertions on for development.
 - **Shipping** — `cargo build --release -p PACKAGE --bin NAME` or the production profile. Match deployment features, target and lockfile. Run `cargo test --release -p PACKAGE` for optimization or debug assertion differences.
 - **Tuning** — Try one change to the [release profile](https://doc.rust-lang.org/cargo/reference/profiles.html) in the workspace root. Keep normal builds intact.
 
