@@ -4,16 +4,17 @@ Use the [hard suite](#stateful-tasks) for new comparisons and the original five-
 
 The [first paired pilot](results/415/README.md) includes task scores, workload measurements and an analysis of where the rubric failed to distinguish solutions.
 
-To measure how agents work, follow the [activity protocol](ACTIVITY.md) **before launching**. It compares discovery and reuse, repeated tool calls, compiler recovery, time to the first independently correct snapshot and tokens per solved task. It also supports removing one rule at a time. These measurements stay separate from the 100-point score.
+To measure how agents work, follow the [activity protocol](ACTIVITY.md) **before launching**. It compares discovery and reuse, repeated tool calls, compiler recovery, time to the first independently correct snapshot and tokens per solved task. It also supports removing one rule at a time. The [reference audit](ACTIVITY.md#plan-reference-checks-before-launch) compares what agents read before each edit with the specific test, memory or timing result for that task. These measurements stay separate from the 100-point score.
 
 All evaluation material lives outside the installed skill. Keep the grading checkout away from agents solving tasks. Cargo executes submitted code, including tests. Run unfamiliar submissions inside disposable, credential-free workers with resource limits. The local timeout and temporary copies provide no sandbox.
 
 ## Verify the grader
 
-Use 64-bit Linux, Python 3.11+ and rustup. Run from the repository root.
+Use 64-bit Linux, Python 3.11+ and rustup. Run from the repository root. The checker and trial preparation update stable Rust with rustfmt and Clippy, then print the compiler and Cargo versions. CI runs the same checker. Set `CARGO_NET_OFFLINE=true` only after installing stable and fetching the dependencies. Offline runs keep the installed stable toolchain.
+
+Record the exact version before starting agents. Keep it fixed through grading and timing. Check `rustc -Vv` inside each starter or use `rustc +stable -Vv` outside one. The evals leave the machine's default toolchain alone.
 
 ```sh
-rustup toolchain install 1.99.1 --profile minimal --component clippy,rustfmt
 python3 -B scripts/check-rust-skill.py
 python3 -B -m unittest discover -s evals/rust
 python3 -B evals/rust/activation/probe.py self-test
@@ -44,6 +45,14 @@ The [skill checker](../../scripts/check-rust-skill.py) limits the core guide to 
 | [window](tasks/window/prompt.md) | Slow dashboard query | Exhaustive small cases, tie handling, wide sums and linear work |
 
 Each task has a `prompt.md`, a locked `starter/`, a `reference/src/lib.rs` overlay, independent `contracts.rs`, `workload.rs`, two `mutations/` and a `rubric.toml`. The five tasks use only the standard library. This isolates API and implementation decisions, and leaves dependency selection to separate exercises.
+
+## Keep builds small
+
+The starters set `debug = 0` and `incremental = false` in the dev profile. Tests inherit those settings. Debug assertions and overflow checks stay on. The harness selects dev by default even if local Cargo configuration sets another `build.profile`. Explicit `--release` and `--profile` still win.
+
+- The checker shares dependencies in one temporary target directory for its example projects. Graders and checkpoint replay build each candidate in a private temporary directory. Build outputs are discarded on exit. The Cargo registry and installed toolchains persist.
+- The harness checks the build volume before launching Cargo. Below 1,024 MiB free, free space or set `TMPDIR` to a larger volume. Set `RUST_EVAL_MIN_FREE_MIB` to change the reserve. This preflight cannot bound a running build or concurrent writers. Use a volume quota for a hard limit.
+- Give each agent a fresh workspace with no shared Cargo target or build directory overrides. Keep only sources, tests and logs. Clean each finished crate's local build directory with `cargo clean --target-dir target` from that crate. Standalone agent commands run outside the harness's space check.
 
 ## Stateful tasks
 
@@ -107,7 +116,7 @@ Join run IDs to `assignments.json` after review. When the timing environment is 
 
 ## Compare two versions of the skill
 
-To repeat the [original and revised skill comparison](results/418/README.md), export the earlier skill from the repository root.
+The [routing trial](results/419/README.md) compares the original skill with explicit per-task guidance. The [earlier trial](results/418/README.md) used the same order. To compare the current skill against the original, export the earlier skill from the repository root.
 
 ```sh
 out=$(mktemp -d)

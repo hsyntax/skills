@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import re
 import shutil
@@ -265,8 +264,6 @@ def main():
     args = parser.parse_args()
     if args.edge_mutations and args.suite != "pilot":
         parser.error("--edge-mutations requires the pilot suite")
-    # A shared target can reuse builds across copies of the same package.
-    os.environ.pop("CARGO_TARGET_DIR", None)
     results = {}
     for task in suite_tasks(args.suite):
         print(task.name, flush=True)

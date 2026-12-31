@@ -13,3 +13,7 @@ smallvec = "1"
 
 [dev-dependencies]
 allocation-counter = "0.8"
+
+[profile.dev]
+debug = 0
+incremental = false

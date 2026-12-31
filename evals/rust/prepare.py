@@ -8,6 +8,7 @@ import random
 import shutil
 
 from pilot import ROOT, SUITES, fingerprint, suite_tasks
+from process import update_stable
 
 SKILL = ROOT.parents[1] / "skills/rust"
 RULES = {
@@ -25,6 +26,8 @@ REQUEST = """Handle the following independent maintenance requests in the order 
 In each directory, read prompt.md and update that crate. Preserve the public
 API, existing tests, package files and toolchain. Keep work in src/lib.rs
 and optional integration tests under tests/. Use the standard library.
+Use each crate's own target/ for builds. After verification, remove its build
+artifacts with cargo clean --target-dir target from that crate.
 Report changes and verification per directory. Work only in this bundle.
 """
 
@@ -98,4 +101,5 @@ if __name__ == "__main__":
                       help="compare an earlier Rust skill directory with the current skill")
     mode.add_argument("--omit", choices=RULES, help="compare the full skill with one rule removed")
     args = parser.parse_args()
+    update_stable()
     prepare(args.destination, args.models, args.seed, args.suite, args.omit, args.original)

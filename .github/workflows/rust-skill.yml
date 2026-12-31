@@ -22,18 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      RUSTUP_TOOLCHAIN: '1.99.1'
+      RUSTUP_TOOLCHAIN: stable
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Install the evaluation toolchain
-        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy,rustfmt
-      - name: Check links and run Rust examples
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
+      - name: Update stable Rust, check links and run Rust examples
         run: python3 scripts/check-rust-skill.py
       - name: Check activation fixtures and scoring
         run: |

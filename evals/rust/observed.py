@@ -1,6 +1,5 @@
 """Replay specific blind spots reported in results/415 and results/416."""
 
-import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -89,7 +88,6 @@ def check_relay(work):
 
 
 def observed_regressions():
-    os.environ.pop("CARGO_TARGET_DIR", None)
     for case in CASES:
         with tempfile.TemporaryDirectory() as folder:
             check(Path(folder), *case)

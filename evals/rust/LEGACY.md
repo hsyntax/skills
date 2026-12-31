@@ -2,9 +2,10 @@
 
 Use this fixture for instruction following and worked-example reuse. It deliberately names constraints, supplies libraries and resembles the skill's examples. Use the [pilot](README.md) to study less prescriptive tasks.
 
-Run from the repository root with Python 3.10+, rustup and Rust 1.99.1 on Linux. Install the pinned toolchain and dependencies once before an offline run. Keep the two agents in separate disposable environments without credentials. The grader runs their code and tests. A temporary directory alone does not isolate untrusted code.
+Run from the repository root with Python 3.10+, rustup and stable Rust on Linux. Update stable and fetch dependencies before an offline run. See [build storage](README.md#keep-builds-small). Keep the two agents in separate disposable environments without credentials. The grader runs their code and tests. A temporary directory alone does not isolate untrusted code.
 
 ```sh
+rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
 python3 -B evals/rust/grade.py --check-starter --timing
 python3 -B evals/rust/grade.py --check-reference --timing
 pair=$(mktemp -d)

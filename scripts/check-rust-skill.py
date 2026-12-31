@@ -4,10 +4,14 @@ from collections import Counter
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-SKILL = Path(__file__).resolve().parents[1] / "skills/rust"
+ROOT = Path(__file__).resolve().parents[1]
+SKILL = ROOT / "skills/rust"
+sys.path.insert(0, str(ROOT / "evals/rust"))
+from process import cargo_env, update_stable
 
 # Keep the core guide small. Move details into linked resources.
 MAX_CHARS = 16_000
@@ -55,7 +59,7 @@ def check_guide(guide):
 
 def check_commands(root):
     project = root / "tour"
-    env = dict(os.environ, CARGO_NET_OFFLINE="true", CARGO_TARGET_DIR=str(root / "target"))
+    env = dict(cargo_env(root / "target"), CARGO_NET_OFFLINE="true")
     for template, name in CREATE.items():
         args = template.replace("NAME", name).split()
         subprocess.run([*args, "--vcs", "none"], cwd=root, env=env, check=True)
@@ -190,14 +194,18 @@ def check_docs(docs):
                     raise ValueError(f"Broken anchor in {path}: {link}")
 
 
+def example_env():
+    return cargo_env(Path(os.environ["CARGO_TARGET_DIR"]))
+
+
 def cargo(directory, *args):
-    subprocess.run(["cargo", *args], cwd=directory, check=True)
+    subprocess.run(["cargo", *args], cwd=directory, env=example_env(), check=True)
 
 
 def check_tests(project, expected, *flags):
     result = subprocess.run(
         ["cargo", "test", *flags, "--", "--format", "pretty", "--color", "never"],
-        cwd=project, stdout=subprocess.PIPE, text=True,
+        cwd=project, env=example_env(), stdout=subprocess.PIPE, text=True,
     )
     print(result.stdout, flush=True)
     result.check_returncode()
@@ -260,6 +268,8 @@ def run_project(root, chapters, docs):
 
 
 if __name__ == "__main__":
+    update_stable()
+    os.environ["RUSTUP_TOOLCHAIN"] = "stable"
     docs = {
         p.relative_to(SKILL).with_suffix("").as_posix(): p.read_text()
         for p in SKILL.rglob("*.md")
@@ -267,7 +277,9 @@ if __name__ == "__main__":
     check_docs(docs)
     with TemporaryDirectory() as tmp:
         check_commands(Path(tmp))
-    with TemporaryDirectory() as tmp:
+    # Share dependencies across the examples only. Remove artifacts on exit.
+    with TemporaryDirectory() as tmp, TemporaryDirectory() as target:
+        os.environ["CARGO_TARGET_DIR"] = target
         for project in PROJECTS:
             run_project(Path(tmp), project, docs)
         built = {p.name for p in Path(tmp).iterdir() if p.is_dir()}

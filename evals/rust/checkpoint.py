@@ -2,7 +2,6 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -59,13 +58,7 @@ def verify(task, snapshot, digest):
         for name in FIXED:
             shutil.copyfile(snapshot / name, project / name)
         shutil.copytree(snapshot / "src", project / "src")
-        # As in pilot.py, never reuse a previous candidate's build.
-        previous = os.environ.pop("CARGO_TARGET_DIR", None)
-        try:
-            rows = contracts(project, task)
-        finally:
-            if previous is not None:
-                os.environ["CARGO_TARGET_DIR"] = previous
+        rows = contracts(project, task)
     require(rows.keys() == PROFILES.keys(), "incomplete checkpoint profiles")
     for profile, row in rows.items():
         # Cargo uses 101 for both compilation and assertion failures.

@@ -1,7 +1,6 @@
 """Repeat timing for frozen, graded sources in alternating orders on a quiet CPU."""
 
 import argparse
-import os
 from pathlib import Path
 import random
 import tempfile
@@ -50,7 +49,6 @@ def main():
     parser.add_argument("grades", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    os.environ.pop("CARGO_TARGET_DIR", None)
     plan = read(args.trial / "assignments.json")
     sources = {r["run"]: args.trial / r["run"] for r in plan["runs"]}
     sources["reference"] = None
