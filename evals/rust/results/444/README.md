@@ -11,6 +11,8 @@ The [task scores](outcomes.csv) include 30 points per task for blind review. The
 
 The first Neon pair scored **265 → 255**. The host retained only the tail of each guide read, so this pair is reported separately. Its change in the opposite direction illustrates why a single pair is weak evidence.
 
+The [follow-up replay](replay.md) checks all six saved submissions with an unscored relay probe and a matched ledger control. It also reports two fresh relay-only sessions.
+
 ## What the tests distinguish
 
 - **Cache sizing** — With the revised guide, Astra counted reads before allocating the result vector. Peak live bytes on the read-heavy workload fell from 4,246,192 to 2,359,520, below the 3,500,000-byte limit. Neon also counted reads first in the verified revised run. Its peak fell from 3,588,128 to 1,572,896 bytes.

@@ -61,12 +61,26 @@ Each hard task combines multiple rules that can interact across calls or events.
 | Task | Independent checks | Workloads |
 | --- | --- | --- |
 | [cache](hard/cache/prompt.md) | Compare weighted LRU eviction, expiry, replacement and equal timestamps with a list model over 48 seeded traces and five budgets. | Many refreshes with few live keys, then frequent reads with occasional evictions. |
-| [ledger](hard/ledger/prompt.md) | Recompute balances from a journal in wide arithmetic. Verify alias replays, conflict precedence, rollback and retry after a late error. | Small retries against a growing 16,384-receipt history and a 65,536-row delivery with 128 distinct receipts. |
+| [ledger](hard/ledger/prompt.md) | Recompute balances from a journal in wide arithmetic. Check each replay, alias, single-field change and direction swap within one batch and across commits. Verify conflict precedence and retry after rollback. | Small retries against a growing 16,384-receipt history and a 65,536-row delivery with 128 distinct receipts. |
 | [relay](hard/relay/prompt.md) | Inject interrupted reads, backpressure, partial writes, blocked flushes and fatal errors. Check exact input position, bytes delivered and terminal behavior. | Short frames mixed with heartbeats and maximum-size frames sent to a slow sink. |
 
 For every hard mutation CI requires the reference tests and independent contracts to detect the defect. A separate `weak.rs` integration test must pass both before and after injection. This checks that the fault can escape a plausible basic test. The grader also checks that four changes which preserve output violate heap budgets. They reserve a cache answer for every event, copy the receipt history, reserve for every replay or discard a reusable frame buffer.
 
 The [calibration results](results/416/README.md) show which mistakes the tests caught on fresh solutions and on the frozen pilot submissions.
+
+### Check for false positives and missed stalls
+
+Hard grades use `mutation_set = "hard-v2"`. Regrade both sides together. The [replay of six saved submissions](results/444/replay.md) keeps the original scores intact.
+
+- **Ledger** — The [direction mutation](hard/ledger/mutations/undirected.rs) copies the batch and builds a lookup table. A second run keeps those costs and disables the change to the transfer. Award credit only if at least one test fails with the fault and passes in the matched control. Inspect `mutations.undirected.result` and `mutations.undirected.control`. A test that fails both ways cannot establish which behavior it detected.
+- **Relay** — The [read-ahead probe](hard/relay/read-ahead.rs) attempts a one-byte read on a blocked write. It saves the result on the stream and returns it on the next input request. A final-output check can still pass. Check `diagnostics.read-ahead` separately from the four scored mutations. The probe adds a field to a disposable copy of a named-field `Relay`. Unsupported declarations, incompatible initializers and build failures yield `inconclusive` without changing the score.
+
+| Relay result | Interpretation |
+| --- | --- |
+| `killed` | A test failed after the early read was attempted. Inspect the failed assertion. A call counter can catch an attempt even when no byte moved. |
+| `survived` | A byte was consumed early and all tests passed. |
+| `not_exercised` | Tests passed but no byte was consumed early. Check `result.attempted` and `result.consumed`. Keep the next input ready while output is blocked. |
+| `inconclusive` | The probe could not run reliably or the test inventory changed. |
 
 ## Run a paired experiment
 
