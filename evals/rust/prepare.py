@@ -11,14 +11,14 @@ from pilot import ROOT, SUITES, suite_tasks
 
 SKILL = ROOT.parents[1] / "skills/rust"
 RULES = {
-    "project": "1. Read the nearest project instructions",
-    "discovery": "2. **Look for an existing implementation first.**",
-    "boundaries": "3. **Keep I/O at the edges.**",
-    "tests": "4. **Test the contract.**",
-    "verification": "5. **Verify the result.**",
-    "performance": "1. **Apply on every implementation.**",
-    "storage": "2. **Choose storage from the data.**",
-    "profiling": "3. **Require profiling evidence.**",
+    "project": "- **Project**",
+    "discovery": "- **Before coding**",
+    "boundaries": "- **I/O at the edges**",
+    "tests": "- **Tests**",
+    "verification": "- **Finish gate**",
+    "performance": "- **Default**",
+    "storage": "- **Storage**",
+    "profiling": "- **Profile first**",
 }
 
 REQUEST = """Handle the following independent maintenance requests in the order below.

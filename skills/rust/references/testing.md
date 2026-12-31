@@ -2,11 +2,11 @@
 
 ## Required for behavioral changes
 
-1. State the observable contract and identify a caller that depends on it. For a bug, first make a focused regression fail on the old code for the expected reason. If the old behavior cannot be reproduced, document why and test the closest observable invariant.
-2. Cover success, meaningful failure and the boundary that distinguishes correct behavior. Check returned values, error variants and external effects. Verify that forbidden effects did not occur. Check error propagation all the way to the caller that must act on it.
-3. Use private unit tests for decisions, integration tests for public behavior, and executable tests for arguments, stdout, stderr and exit status. Use the smallest combination that covers the contract. Avoid shared mutable fixtures, process-global changes and wall-clock sleeps.
-4. Run the focused test, relevant callers and the [finish checks](../SKILL.md#finish). Verify the expected test names and counts. A skipped, filtered or inconclusive run cannot establish a pass.
-5. Preserve a regression after fixing the bug. Never hide the failure by retrying until green, weakening assertions, raising timeouts without evidence or accepting changed snapshots blindly. If a requirement changed, update its test and explain the new contract.
+- **Bug fix** — Find a caller. Run the regression on the old code and check why it fails. Keep it after the fix. If you can't reproduce the bug, say why and test the closest observable invariant.
+- **Coverage** — Test success, failure and the boundary between them. Check the value or error the caller sees. Assert which effects occurred and which must never occur. Isolate each failure so another check can't mask it.
+- **Location** — Private decisions in unit tests, public behavior in integration tests. For a CLI, check arguments, stdout, stderr and exit status on the executable. Use the smallest set that covers the change.
+- **Inner loop** — Run the focused test and affected callers. Check names and counts. Avoid shared mutable fixtures, process-wide changes and sleeps.
+- **Finish gate** — [Project checks](../SKILL.md#finish) on the final change. No retries to hide failures, weaker assertions or blind snapshot updates. If the contract changed, explain why and update its test.
 
 ## Pick a technique by the risk
 

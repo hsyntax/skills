@@ -12,9 +12,9 @@ mkdir "$out/grades"
 python3 -B evals/rust/prepare.py "$out/trial" --suite hard --seed 418 --omit discovery
 ```
 
-Both agents receive identical prompts and resources. One copy of the guide omits just the named numbered paragraph. Use the per-run digest in the private assignments. The top-level digest always identifies the full guide. Keep the installed global copy out of both environments.
+Both agents receive identical prompts and resources. One copy of the guide omits only the named bullet. Use the per-run digest in the private assignments. The top-level digest always identifies the full guide. Keep the installed global copy out of both environments.
 
-Pick a primary outcome before running. Repeat on fresh seeds and models, including tasks where the rule has little opportunity to help. Other sections may repeat the advice. The experiment measures the marginal effect of the paragraph in this guide.
+Pick a primary outcome before running. Repeat on fresh seeds and models, including tasks where the rule has little opportunity to help. Other sections may repeat the advice. The experiment measures the marginal effect of that bullet in this guide.
 
 | Rule for `--omit` | Evidence to inspect |
 | --- | --- |
