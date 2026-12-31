@@ -75,6 +75,7 @@ Reuse workspace dependencies and features.
 
 ## Performance
 
+- **Count work** — Check [work amplification](references/performance.md#measure-work-amplification) before accelerating a hot loop. Count bytes processed per byte returned or calls per logical operation. Look for repeated passes over the same input.
 - **Default** — Borrow slices, skip needless clones and collections, reuse buffers, batch I/O. `Vec::with_capacity(n)` for a bounded output estimate. Bound in-flight work. Reuse clients and pools.
 - **Storage** — Fixed length → `[T; N]`, hard limit → `ArrayVec` (checked insert), usually short → `SmallVec` (heap spill), unpredictable growth → `Vec`. Test the common size and first spill.
 - **Profile first** — Measure a release baseline before changing hashers, allocators, locks, pools or inlining, or adding SIMD, lock-free code or `unsafe`. Compare identical workloads. Check correctness and portability.

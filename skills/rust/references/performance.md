@@ -11,6 +11,18 @@ Pick the input size, memory limit and latency or throughput target. Start with a
 | I/O | `BufRead` for large inputs. Buffer small writes, lock stdout once per batch, write directly to the sink. Check `flush()?` |
 | Shared work | Partition independent chunks. Accumulate locally, then merge. Bound queues and in-flight requests before spawning. Reuse clients and pools |
 
+## Measure work amplification
+
+A profile can show hashing dominates a read. Count how often the caller asks for the same hash before tuning the hasher.
+
+1. **Count** — Pick one logical operation. Track bytes fetched, hashed and copied separately per byte returned. For writes, count bytes persisted per byte changed and commits per save. Compare total calls with distinct inputs.
+2. **Vary one dimension** — Hold the result size fixed. Increase the backing object size, then vary fragmentation at a fixed object size. Include a whole-object control. Separate first access from repeated reads.
+3. **Remove repeated work** — Group fragments by immutable version within one snapshot. Preserve output order and error semantics. Measure again before adding SIMD or workers.
+
+For example, eight isolated one-byte edits inside a 4 KiB read can leave nine slices of one 1 MiB version. Hashing that version per slice processes 9 MiB (2,304× the output). Checking it once costs 1 MiB (256×). If the read fits in one independently verifiable 64 KiB block, a warm check costs 16×. These ratios describe bytes hashed for the original version. Measure elapsed time separately.
+
+Test the work bound with a counting reader or verifier. Compare bytes and errors with a simple reference across block boundaries. If caching verification results, bind them to the validated version, bound memory and test corruption, eviction and restart. Keep full validation wherever the contract requires it.
+
 ## Budget for ownership and synchronization
 
 Trace a request from input to output. Measure the full request and the expensive step.
