@@ -35,10 +35,10 @@ def suite_tasks(suite):
     return [root / name for name in sorted(names)]
 
 
-def fingerprint(source):
-    """Bind timings and reviews to the sources that actually ran."""
+def fingerprint(source, folders=("src", "tests")):
+    """Hash relative paths and contents, ignoring generated build files by default."""
     digest = hashlib.sha256()
-    for folder in ("src", "tests"):
+    for folder in folders:
         for path in sorted((source / folder).rglob("*")):
             if path.is_file():
                 digest.update(str(path.relative_to(source)).encode() + b"\0")

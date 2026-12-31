@@ -1,0 +1,7 @@
+condition,task,correctness,tests,heap,speed,reliability,architecture,maintainability,total,killed,survived,inconclusive,fmt_exit,clippy_exit,source_sha256
+original,cache,30,20,5,10,15,10,5,95,4,0,0,0,0,b5523d4819d9cf7715a53d7148596f65d6aea65c26adf9a5dec1a64ce2c5b0a0
+original,relay,30,20,10,10,15,10,5,100,4,0,0,0,0,dc07e8972225b5d596cb68c6bc71d6e072c319323db6e52322a1b9b311166a9e
+original,ledger,30,15,10,10,15,10,5,95,3,1,0,0,0,60f688452920efc4175675151cc84e311e22e5f38f5fc065b28b57405c4866a8
+skill,cache,30,20,5,10,15,10,5,95,4,0,0,0,0,5a91889f4dfdbdb0d5aabe5b97015694df9e710fdf8c62a3cd973cab5910e790
+skill,relay,30,20,10,10,15,10,5,100,4,0,0,0,0,7925dedc1f56de7edd5a55903b20cf76033e2bbd45ef845b09cd180eee621b3b
+skill,ledger,30,15,10,10,15,10,5,95,3,1,0,0,0,12338b033e58fb8b87702baa11f2f894ac8186cb51937ede6f4e1dc086f692c1

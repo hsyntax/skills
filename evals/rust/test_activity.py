@@ -91,6 +91,27 @@ class Activity(unittest.TestCase):
                         lines = [line for line in lines if not line.startswith(prefix)]
                     self.assertEqual(path.read_text().splitlines(), lines)
 
+    def test_revision_pair_tracks_changes_to_supporting_files(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            trial, old = root / "trial", root / "old"
+            old.mkdir()
+            (old / "SKILL.md").write_bytes((SKILL / "SKILL.md").read_bytes())
+            (old / "example.md").write_text("original example")
+            prepare(trial, ["test"], seed=418, suite="hard", original=old)
+            a, b = read(trial / "assignments.json")["runs"]
+            self.assertEqual(a["order"], b["order"])
+            self.assertEqual(a["prompt"], b["prompt"])
+            self.assertEqual(a["skill_sha256"], b["skill_sha256"])
+            self.assertNotEqual(a["guidance_sha256"], b["guidance_sha256"])
+            pair = compare(trial, root / "logs", root)["pairs"][0]
+            guide = trial / pair["original"]["run"] / "guidance/rust"
+            self.assertEqual((guide / "example.md").read_text(), "original example")
+            blind(trial, root / "clean")
+            (guide / "example.md").write_text("edited during trial")
+            with self.assertRaisesRegex(ValueError, "changed guidance"):
+                blind(trial, root / "changed")
+
     def test_compare(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

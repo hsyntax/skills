@@ -23,8 +23,18 @@ def write(path, obj):
         f.write("\n")
 
 
+def verify_guidance(trial, plan):
+    for assignment in plan["runs"]:
+        if "guidance_sha256" in assignment:
+            run = assignment["run"]
+            root = trial / run / "guidance/rust"
+            actual = fingerprint(root, (".",)) if root.exists() else None
+            require(actual == assignment["guidance_sha256"], f"changed guidance for {run}")
+
+
 def blind(trial, dest):
     plan = read(trial / "assignments.json")
+    verify_guidance(trial, plan)
     runs = [r["run"] for r in plan["runs"]]
     dest.mkdir(parents=True)
     mapping = {r: {} for r in runs}

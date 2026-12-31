@@ -105,6 +105,22 @@ python3 -B evals/rust/score.py report "$out/timed" "$out/reviews" "$out/report.j
 
 Join run IDs to `assignments.json` after review. When the timing environment is unsuitable, skip `retime.py`, use `"$out/grades"` and omit `--reference`. Output files for reviews and reports are write-once. Use a new directory or filename for a rerun.
 
+## Compare two versions of the skill
+
+To repeat the [original and revised skill comparison](results/418/README.md), export the earlier skill from the repository root.
+
+```sh
+out=$(mktemp -d)
+mkdir "$out/old" "$out/grades"
+git archive c1fcd2f skills/rust | tar -x -C "$out/old"
+python3 -B evals/rust/prepare.py "$out/trial" --suite hard --seed 418 --models astra \
+    --original "$out/old/skills/rust"
+```
+
+Each model gets two bundles with the same task order and explicit skill prompt. The `original` bundle includes the earlier guide and all its supporting files. The `skill` bundle uses the current skill. Follow the [paired procedure](#run-a-paired-experiment) and verify delivery for both runs.
+
+The assignment records both `skill_sha256` for the main file and `guidance_sha256` for the complete snapshot. The blind review step rejects a changed snapshot. A digest verifies file identity. Use the [exposure check](#verify-skill-exposure) to establish what the agent saw.
+
 ## Recheck saved pilot tests
 
 Set `out` to a saved **pilot** experiment directory. Use `--edge-mutations` with the original pilot bundles to probe ten additional defects without asking agents to solve the problems again. This replaces the two mutations per task for that grading pass. The public prompts, contracts and workloads stay the same. Save results separately and compare the `source` fingerprints with the first run before attributing differences to the new faults.

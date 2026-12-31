@@ -9,7 +9,7 @@ import tomllib
 
 from checkpoint import verify
 from pilot import complete, fingerprint, require, suite_tasks
-from score import read, write
+from score import read, verify_guidance, write
 
 
 def natural(value):
@@ -199,12 +199,15 @@ def difference(a, b):
 
 def compare(trial, logs, grades, reviews=None):
     plan = read(trial / "assignments.json")
+    verify_guidance(trial, plan)
     tasks = {task.name: task for task in suite_tasks(plan["suite"])}
     pairs = []
     runs = plan["runs"]
     require(runs and len({run["run"] for run in runs}) == len(runs), "invalid runs")
+    baseline = "omitted" if plan.get("omit") else "control"
+    if plan.get("original_guidance_sha256"):
+        baseline = "original"
     for a, b in zip(runs[::2], runs[1::2], strict=True):
-        baseline = "omitted" if plan.get("omit") else "control"
         require(a["model"] == b["model"] and a["order"] == b["order"] and
                 {a["condition"], b["condition"]} == {baseline, "skill"}, "invalid pair")
         pair = {"model": a["model"], "delta": None}
@@ -214,6 +217,9 @@ def compare(trial, logs, grades, reviews=None):
             key = run["run"]
             if run["condition"] == "skill":
                 require(run["skill_sha256"] == plan["skill_sha256"], "wrong full skill")
+            elif baseline == "original":
+                require(run["skill_sha256"] and run["guidance_sha256"] == plan["original_guidance_sha256"],
+                        "wrong original skill")
             elif baseline == "omitted":
                 require(run["skill_sha256"] and run["skill_sha256"] != plan["skill_sha256"],
                         "unchanged guide in omission trial")
