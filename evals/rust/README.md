@@ -96,7 +96,7 @@ python3 -B evals/rust/score.py blind "$out/trial" "$out/reviews"
 
 Inspect the host's activity for each run before accepting a pair. Keep this record away from reviewers.
 
-- For a guided run, verify a successful read of `guidance/rust/SKILL.md` before the first edit. Check the returned body against the snapshot. Each run's `skill_sha256` in the assignment file identifies that file. Record which linked resources the agent opened. A catalog entry, a launch instruction or the agent's statement alone cannot confirm a read.
+- For a guided run, verify a successful read of `guidance/rust/SKILL.md` before the first edit. Check the returned body against the snapshot. If the host clips long reads, request separate 30-line reads in both sessions and compare their combined output with the file. Each run's `skill_sha256` in the assignment file identifies that file. Record which linked resources the agent opened. A catalog entry, a launch instruction or the agent's statement alone cannot confirm a read.
 - For a control, check the starting context and complete read history for preloaded Rust guidance or access to another copy. If the body was already supplied, discard the contaminated pair. If the record is missing or truncated, flag the uncertainty and rerun before using it for a strict comparison.
 - Preserve the trace location, first read and first edit with each assignment. Explicit use measures what happens when the agent receives the skill. For automatic selection use the [activation protocol](activation/README.md) with an installed skill and no hint in the prompt.
 
@@ -116,13 +116,13 @@ Join run IDs to `assignments.json` after review. When the timing environment is 
 
 ## Compare two versions of the skill
 
-The [routing trial](results/419/README.md) compares the original skill with explicit per-task guidance. The [earlier trial](results/418/README.md) used the same order. To compare the current skill against the original, export the earlier skill from the repository root.
+The [two-model trial](results/444/README.md) used Astra High and Neon High. Seed 444 gives both models the cache, relay and ledger order from the [routing trial](results/419/README.md) and the [earlier trial](results/418/README.md). It reverses the assignment order for the second model. To compare the current skill against the original, export the earlier skill from the repository root.
 
 ```sh
 out=$(mktemp -d)
 mkdir "$out/old" "$out/grades"
 git archive c1fcd2f skills/rust | tar -x -C "$out/old"
-python3 -B evals/rust/prepare.py "$out/trial" --suite hard --seed 418 --models astra \
+python3 -B evals/rust/prepare.py "$out/trial" --suite hard --seed 444 --models astra neon \
     --original "$out/old/skills/rust"
 ```
 
@@ -157,7 +157,7 @@ done
 
 The last three rows require blinded code review. Grade outcomes independently of a particular container or idiom. Both performance dimensions require correctness. Report each dimension alongside totals. A missing or invalid run gets no total. Keep failures in the denominator and distinguish wrong answers from infrastructure errors.
 
-- The grader runs the submission's tests before exposing external checks. It wraps the public function in a disposable copy per defect, then runs only the submission's unit and integration tests in debug. A build failure, timeout, missing legacy test or changed test inventory makes mutation evidence inconclusive. A surviving mutation gets zero. Inspect failures for flaky tests and verify that the original tests remain meaningful. The mutations sample specific mistakes, so full marks do not establish complete coverage.
+- The grader runs the submission's tests before exposing external checks. It wraps the public function in a disposable copy per defect, then runs only the submission's unit and integration tests in debug. A build failure, timeout, missing legacy test or changed test inventory makes mutation evidence inconclusive. A surviving mutation gets zero. Inspect failures for flaky tests and verify that the original tests remain meaningful. If only a resource assertion fails, repeat with the same wrapper overhead and the defect disabled. Report a [false positive](results/444/README.md#what-the-tests-distinguish) separately if the control fails too. The mutations sample specific mistakes, so full marks do not establish complete coverage.
 - An uninstrumented release binary warms up, checks the answer and records seven elapsed times per distribution in nanoseconds. A separate counting build reports allocation count, cumulative bytes requested and peak live bytes on the calling thread. Limits are in that order in each rubric. Inputs are constructed before measurement. These figures exclude stack space and allocations on other threads.
 - Inspect the raw JSON for test names, failed checks, formatting and Clippy diagnostics, surviving mutations and individual measurements. A Cargo timeout is 60 seconds per test or quality command and 90 seconds per workload build and run. The grader returns nonzero for failed or incomplete verification. Formatting and Clippy are reported separately for candidates.
 - Real-thread tests sample schedules. The [telemetry exercise](LEGACY.md) also explores interleavings with Loom. The lease benchmark measures uncontended calls. Frame timing uses memory-backed input, so it cannot establish file or socket throughput.
