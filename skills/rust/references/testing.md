@@ -15,6 +15,7 @@
 | An optimization changes results | [Property test](../examples/property-testing.md) against a simple independent implementation | Minimized input, generator version and seed |
 | Heap traffic or a larger record | [Allocation and layout checks](allocation-testing.md), [Criterion](../examples/inline-storage.md#timing-comparison) | Input lengths, capacity, target, profile and baseline |
 | A write fails after partial progress | [Inject a failure](../examples/failure-injection.md) at a specific operation | Input, operation number and visible effects |
+| A retry changes the request | [Vary each identity field and swap ordered arguments](durability.md#test-request-identity) | Original, retry, result and side effects |
 | A retry races a deadline or a duplicate | [Simulate the event order](simulation.md#drive-the-real-policy-with-a-test-environment) | Seed, decisions and trace |
 | Too many input shapes to list | [Fuzz](../examples/fuzzing.md) a bounded, deterministic function | Minimized input in a regular test |
 | Two threads claim the same resource | [Loom](../examples/model-checking.md#one-ticket-two-threads) with instrumented synchronization | Model and search bounds |

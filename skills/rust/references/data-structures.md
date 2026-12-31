@@ -10,11 +10,21 @@ Borrow the input. Size storage for what survives the loop. Check common and maxi
 | Exactly N elements | `[T; N]` | Length is part of the type. Large arrays enlarge the owner |
 | At most N | [`ArrayVec<T, N>`](https://docs.rs/arrayvec/latest/arrayvec/struct.ArrayVec.html) | `try_push` for external input. Handle overflow. Test N and N + 1 |
 | Usually short, longer valid | [`SmallVec<[T; N]>`](https://docs.rs/smallvec/) | Keep the common case inline. Test the first heap spill |
-| Large or unpredictable | `Vec<T>` | Reserve a bounded estimate. Reuse with `clear()`. Decide when to release exceptional capacity |
+| Large or unpredictable | `Vec<T>` | [Size the output](#size-the-output). Reuse with `clear()`. Decide when to release exceptional capacity |
 | Finished length | `vec.into_boxed_slice()` → `Box<[T]>` | Drops spare capacity, may reallocate. Borrow as a slice. `Arc<[T]>` for shared ownership |
 | Usually unchanged | `Cow<'a, str>`, `Cow<'a, [u8]>` | Return the borrow. Call `to_mut()` on the first edit |
 | Many short owned strings | [`compact_str::CompactString`](https://docs.rs/compact_str/latest/compact_str/struct.CompactString.html) | Measure UTF-8 bytes. Construct from borrowed text. A temporary `String` may already allocate |
 | Repeated names, one lifetime | Scoped [string interner](https://docs.rs/string-interner/) and typed symbols | Compare symbols from the same interner. Bound retention of external names. Persist the text |
+
+## Size the output
+
+One ID per enabled row? Reserving `rows.len()` wastes space when few qualify. For a cheap, repeatable filter over a slice, try two passes.
+
+1. Select with `let enabled = rows.iter().filter(|row| row.enabled);`
+2. Count with `let mut ids = Vec::with_capacity(enabled.clone().count());`
+3. Fill with `ids.extend(enabled.map(|row| row.id));`
+
+Compare the extra scan with one pass and geometric growth from `Vec::new()`. Keep a single pass for streams or predicates with side effects. Check equal results, elapsed time and [peak live bytes](allocation-testing.md#enforce-a-hot-path-budget) on sparse and dense inputs.
 
 ## Choose an inline capacity
 

@@ -6,7 +6,7 @@ Pick the input size, memory limit and latency or throughput target. Start with a
 |---|---|
 | First match, existence, one winner | `find`, `any`, `max_by_key` |
 | Best K | Partition a mutable slice, then sort the winners. For a stream keep a bounded heap. [Top three](../examples/scores.md) |
-| Repeated work | Borrow slices. Keep iterators lazy. Move owned buffers into results. Reuse scratch with `clear()`. [Reserve a bounded output estimate](data-structures.md#choose-an-inline-capacity) |
+| Repeated work | Borrow slices. Keep iterators lazy. Move owned buffers into results. Reuse scratch with `clear()`. [Reserve for the output](data-structures.md#size-the-output) |
 | Parsing | Work on bytes where allowed. Decode text once. Borrow fields, allocate for changes or retention. Compile repeated patterns outside the loop |
 | I/O | `BufRead` for large inputs. Buffer small writes, lock stdout once per batch, write directly to the sink. Check `flush()?` |
 | Shared work | Partition independent chunks. Accumulate locally, then merge. Bound queues and in-flight requests before spawning. Reuse clients and pools |

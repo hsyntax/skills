@@ -26,6 +26,18 @@ A timeout can come before or after commit. Query the authoritative store by oper
 
 The [shared queue contract](../examples/store-contract.md) tests rollback and a lost reply on file-backed SQLite. Check [journal and synchronization settings](https://www.sqlite.org/pragma.html#pragma_synchronous) and deployed storage guarantees before promising power-loss durability.
 
+## Test request identity
+
+Suppose a thumbnail job stores `(width, height, format)` after mapping `"jpg"` and `"jpeg"` to the same format. Submit `(640, 480, "jpg")`. Retry with the same ID.
+
+| Retry | Expect |
+|---|---|
+| Same input or `(640, 480, "jpeg")` | Original result, one job |
+| Change only width to 800, only height to 600 or only format to `"png"` | Conflict in each case |
+| Swap width and height to `(480, 640, "jpg")` | Conflict. Sorting the dimensions would hide the change |
+
+After each rejection, check the queue stayed unchanged. Retry the original and verify the stored result still matches.
+
 ## Test recovery at the boundary
 
 | Failure | Test |

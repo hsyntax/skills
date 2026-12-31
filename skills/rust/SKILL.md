@@ -11,6 +11,19 @@ description: Write, review, test, debug, optimize and ship Rust code. Use when a
 - **Inner loop** — Edit, run `cargo test -p PACKAGE FILTER`. Check that the test ran. Type errors → `cargo check -p PACKAGE --all-targets`.
 - **Finish gate** — Run the [project checks](#finish) once at the end. Report failures and gaps.
 
+## Before each task
+
+After reading each request, match its risks below. Before the first edit, including tests, read the linked sections that apply. Reuse sections already in context. Check again for each independent task. Skip unrelated guides.
+
+| If the change involves | Read |
+|---|---|
+| Request retries, duplicate requests, idempotency, rollback or transactions | [Request identity and recovery](references/durability.md#test-request-identity), [store contract](examples/store-contract.md) |
+| Collections, caches or memory limits | [Storage and output size](references/data-structures.md#size-the-output), [allocation checks](references/allocation-testing.md#enforce-a-hot-path-budget) |
+| Throughput, latency or a hot path | [Performance](references/performance.md) |
+| Parsing or streaming records, partial I/O | [Streaming](examples/streaming.md), [failure injection](examples/failure-injection.md) |
+| Concurrency, scheduling or cancellation | [Simulation](references/simulation.md), [bounded work](examples/bounded-work.md), [shutdown](examples/shutdown.md) |
+| Unsafe code, FFI or trust boundaries | [Safety](references/safety.md) |
+
 ## Write this
 
 | Write | When |
@@ -112,9 +125,7 @@ Pick the smallest test that exposes the risk. Keep minimized failures. For simul
 | Need | Read |
 |---|---|
 | A project | [Library](examples/streaming.md), [CLI](examples/file-cli.md), [HTTP](examples/http.md) |
-| API, FFI | [Architecture](references/architecture.md), [safety](references/safety.md) |
+| API design, replaceable dependencies | [Architecture](references/architecture.md) |
 | Dependencies, MSRV | [Crates](references/crates.md), [Cargo](references/cargo.md) |
-| CPU, heap | [Performance](references/performance.md), [storage](references/data-structures.md), [allocation checks](references/allocation-testing.md) |
 | Property tests, failure injection, fuzzing | [Testing](references/testing.md) |
 | Deadlines, deterministic replay, model checking | [Simulation](references/simulation.md) |
-| Concurrency, recovery | [Bounded work](examples/bounded-work.md), [shutdown](examples/shutdown.md), [durability](references/durability.md) |
