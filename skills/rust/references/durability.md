@@ -36,7 +36,13 @@ Suppose a thumbnail job stores `(width, height, format)` after mapping `"jpg"` a
 | Change only width to 800, only height to 600 or only format to `"png"` | Conflict in each case |
 | Swap width and height to `(480, 640, "jpg")` | Conflict. Sorting the dimensions would hide the change |
 
-After each rejection, check the queue stayed unchanged. Retry the original and verify the stored result still matches.
+Exercise every row at each supported boundary. Use a fresh store for each case. Keep the ID fixed and swap unequal fields without changing anything else.
+
+- **Same atomic batch** — Submit the original and retry together. Expect one effect on replay. A conflict must undo both the effect and the new ID. Retry the corrected batch.
+- **Separate calls** — Commit the original first. The same conflict must leave the first result intact. Retry the original and check for one effect.
+- **Reopen** — If identity survives restart, repeat the separate-call cases after reopening. Check the stored result even after the work has completed.
+
+See the [queue contract](../examples/store-contract.md) for the same assertions against memory and SQLite.
 
 ## Test recovery at the boundary
 

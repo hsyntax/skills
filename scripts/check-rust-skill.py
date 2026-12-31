@@ -94,7 +94,7 @@ PROJECTS = [
     {
         "examples/scores": ["src/main.rs"],
         "examples/property-testing": ["src/main.rs"],
-        "examples/failure-injection": ["src/main.rs"],
+        "examples/failure-injection": ["src/main.rs"] * 2,
     },
     {"examples/deadline": ["src/lib.rs"]},
     {"examples/deterministic-simulation": ["src/lib.rs"]},
@@ -140,6 +140,7 @@ TESTS = {
         "properties::agrees_with_full_sort",
         "faults::failed_flush_reaches_the_caller",
         "faults::partial_output_is_not_repeated",
+        "stalled_printer_leaves_the_next_label_untouched",
     ],
     "deadline": [
         "tests::deadline_drops_the_pending_operation",
@@ -157,6 +158,7 @@ TESTS = {
         "tests::idle_shutdown",
     ],
     "queue": [
+        "tests::identity_in_one_batch_and_after_commit",
         "tests::memory_contract",
         "tests::sqlite_contract",
         "tests::failed_enqueue_rolls_back_the_receipt",

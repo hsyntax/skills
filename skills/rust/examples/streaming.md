@@ -68,4 +68,6 @@ mod tests {
 
 Run `cargo test`. A one-byte reader splits the header. The oversized record has no payload. Expect `InvalidData` before any body read.
 
+This reader treats errors as terminal. For resumable output, keep progress across calls and [test every stall](failure-injection.md#resume-after-a-stall).
+
 For large bodies, stream to a sink and check the byte count. Bound total work separately on untrusted streams. The [file CLI](file-cli.md) caps each record at 4 KiB.

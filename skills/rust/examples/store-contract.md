@@ -1,6 +1,6 @@
 # Run one queue contract against memory and SQLite
 
-Enqueue each ID once. Same ID and job → `Accepted` again. Same ID, different job → `Conflict`. Allow multiple IDs for one job. List pending jobs by ID.
+Enqueue each ID once. Same ID and job → `Accepted` again. Same ID, different job → `Conflict`. Allow multiple IDs for one job. List pending jobs by ID. Accept a whole batch or roll back every new job and ID.
 
 Use a temporary database file to reopen from another connection. Bundled SQLite needs a C compiler.
 
@@ -29,7 +29,10 @@ mod tests {
 
     trait Queue {
         type Error: std::fmt::Debug;
-        fn submit(&mut self, id: i64, job: &str) -> Result<Reply, Self::Error>;
+        fn batch(&mut self, jobs: &[(i64, &str)]) -> Result<Reply, Self::Error>;
+        fn submit(&mut self, id: i64, job: &str) -> Result<Reply, Self::Error> {
+            self.batch(&[(id, job)])
+        }
         fn pending(&self) -> Result<Vec<(i64, String)>, Self::Error>;
     }
 
@@ -39,13 +42,19 @@ mod tests {
     impl Queue for Memory {
         type Error = Infallible;
 
-        fn submit(&mut self, id: i64, job: &str) -> Result<Reply, Self::Error> {
-            let stored = self.0.entry(id).or_insert_with(|| job.to_owned());
-            Ok(if stored == job {
-                Reply::Accepted
-            } else {
-                Reply::Conflict
-            })
+        fn batch(&mut self, jobs: &[(i64, &str)]) -> Result<Reply, Self::Error> {
+            let mut pending = BTreeMap::new();
+            for &(id, job) in jobs {
+                match self.0.get(&id).or_else(|| pending.get(&id)) {
+                    Some(stored) if stored != job => return Ok(Reply::Conflict),
+                    Some(_) => {}
+                    None => {
+                        pending.insert(id, job.to_owned());
+                    }
+                }
+            }
+            self.0.append(&mut pending);
+            Ok(Reply::Accepted)
         }
 
         fn pending(&self) -> Result<Vec<(i64, String)>, Self::Error> {
@@ -66,29 +75,29 @@ mod tests {
     impl Queue for Connection {
         type Error = Error;
 
-        fn submit(&mut self, id: i64, job: &str) -> DbResult<Reply> {
+        fn batch(&mut self, jobs: &[(i64, &str)]) -> DbResult<Reply> {
             let tx = self.transaction()?;
-            let inserted = tx.execute(
-                "INSERT INTO receipts VALUES (?1, ?2) ON CONFLICT(id) DO NOTHING",
-                params![id, job],
-            )?;
-            let reply = if inserted == 1 {
-                tx.execute("INSERT INTO outbox VALUES (?1)", [id])?;
-                Reply::Accepted
-            } else {
-                let same: bool = tx.query_row(
-                    "SELECT job = ?2 FROM receipts WHERE id = ?1",
+            for &(id, job) in jobs {
+                let inserted = tx.execute(
+                    "INSERT INTO receipts VALUES (?1, ?2) ON CONFLICT(id) DO NOTHING",
                     params![id, job],
-                    |row| row.get(0),
                 )?;
-                if same {
-                    Reply::Accepted
+                if inserted == 1 {
+                    tx.execute("INSERT INTO outbox VALUES (?1)", [id])?;
                 } else {
-                    Reply::Conflict
+                    let same: bool = tx.query_row(
+                        "SELECT job = ?2 FROM receipts WHERE id = ?1",
+                        params![id, job],
+                        |row| row.get(0),
+                    )?;
+                    if !same {
+                        tx.rollback()?;
+                        return Ok(Reply::Conflict);
+                    }
                 }
-            };
+            }
             tx.commit()?;
-            Ok(reply)
+            Ok(Reply::Accepted)
         }
 
         fn pending(&self) -> DbResult<Vec<(i64, String)>> {
@@ -108,6 +117,51 @@ mod tests {
             queue.pending().unwrap(),
             [(3, "mail".into()), (7, "mail".into())]
         );
+    }
+
+    #[test]
+    fn identity_in_one_batch_and_after_commit() {
+        fn thumbnail(w: u32, h: u32, ext: &str) -> String {
+            let format = if ext == "jpeg" { "jpg" } else { ext };
+            format!("{w}x{h}.{format}")
+        }
+
+        fn check(mut q: impl Queue, retry: &str, same: bool, committed: bool) {
+            let job = thumbnail(640, 480, "jpg");
+            let original = (7, job.as_str());
+            let repeat = (7, retry);
+            let reply = if committed {
+                assert_eq!(q.batch(&[original]).unwrap(), Reply::Accepted);
+                q.batch(&[repeat]).unwrap()
+            } else {
+                q.batch(&[original, repeat]).unwrap()
+            };
+            assert_eq!(reply, if same { Reply::Accepted } else { Reply::Conflict });
+            if !same && !committed {
+                assert!(q.pending().unwrap().is_empty());
+                // A different job proves the rejected batch left no receipt.
+                assert_eq!(q.submit(7, retry).unwrap(), Reply::Accepted);
+                assert_eq!(q.pending().unwrap(), [(7, retry.to_owned())]);
+            } else {
+                assert_eq!(q.pending().unwrap(), [(7, job.clone())]);
+                assert_eq!(q.batch(&[original]).unwrap(), Reply::Accepted);
+                assert_eq!(q.pending().unwrap(), [(7, job)]);
+            }
+        }
+
+        for (retry, same) in [
+            (thumbnail(640, 480, "jpg"), true),
+            (thumbnail(640, 480, "jpeg"), true),
+            (thumbnail(800, 480, "jpg"), false),
+            (thumbnail(640, 600, "jpg"), false),
+            (thumbnail(640, 480, "png"), false),
+            (thumbnail(480, 640, "jpg"), false),
+        ] {
+            for committed in [false, true] {
+                check(Memory::default(), &retry, same, committed);
+                check(open(Path::new(":memory:")).unwrap(), &retry, same, committed);
+            }
+        }
     }
 
     #[test]
@@ -161,11 +215,11 @@ mod tests {
 }
 ```
 
-Run `cargo test`. Apply `contract` to both implementations. Check rollback and reopen on SQLite.
+Run `cargo test`. The [identity cases](../references/durability.md#test-request-identity) use a fresh queue for each pair of inputs and each commit boundary. Normalize the format at the caller. Use unequal dimensions so swapping them changes the request. Check rollback and reopen on SQLite.
 
 - **Before commit** — A connection-local [trigger](https://www.sqlite.org/lang_createtrigger.html) aborts the second insert. Leaving the transaction rolls back the first. Reopen to drop the trigger. A retry must enqueue the job.
 - **After commit** — Discard the reply, reopen and remove the completed job. Retry the same request. Expect success and an empty queue. A different job for that ID must still fail.
 
-In a scratch copy, replace `let tx = self.transaction()?;` with `let tx = &*self;` and remove `tx.commit()?;`. The receipt survives alone. Expect the rollback test to fail on an empty pending list. Restore the transaction.
+In a scratch copy, replace `let tx = self.transaction()?;` with `let tx = &*self;` and remove `tx.commit()?;` and `tx.rollback()?;`. The receipt survives alone. Expect the rollback test to fail on an empty pending list. Restore the transaction.
 
 A clean reopen tests duplicate handling. Power loss and exactly-once external delivery need separate [recovery tests](../references/durability.md#test-recovery-at-the-boundary).
