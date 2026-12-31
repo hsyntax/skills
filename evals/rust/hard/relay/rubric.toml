@@ -19,7 +19,7 @@ related = ["examples/bounded-work.md", "examples/shutdown.md", "references/simul
 
 [guidance.targets]
 "examples/streaming.md" = "mutation/reset-on-starvation"
-"examples/failure-injection.md" = "mutation/skip-blocked-flush"
+"examples/failure-injection.md" = "diagnostic/read-ahead"
 "references/data-structures.md" = "heap/slow_sink"
 "references/allocation-testing.md" = "heap/slow_sink"
 "references/performance.md" = "time/slow_sink"

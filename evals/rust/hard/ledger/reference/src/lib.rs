@@ -137,6 +137,8 @@ mod tests {
             post(&mut ledger, &[first, tx(0, "cash", "escrow", 0)]),
             Ok(1)
         );
+        assert_eq!(post(&mut ledger, &[reverse]), Err((0, Fault::Conflict)));
+        assert_eq!(post(&mut ledger, &[first]), Ok(0));
     }
 
     #[test]

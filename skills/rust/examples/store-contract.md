@@ -136,7 +136,12 @@ mod tests {
             } else {
                 q.batch(&[original, repeat]).unwrap()
             };
-            assert_eq!(reply, if same { Reply::Accepted } else { Reply::Conflict });
+            let expected = if same {
+                Reply::Accepted
+            } else {
+                Reply::Conflict
+            };
+            assert_eq!(reply, expected);
             if !same && !committed {
                 assert!(q.pending().unwrap().is_empty());
                 // A different job proves the rejected batch left no receipt.
@@ -159,7 +164,8 @@ mod tests {
         ] {
             for committed in [false, true] {
                 check(Memory::default(), &retry, same, committed);
-                check(open(Path::new(":memory:")).unwrap(), &retry, same, committed);
+                let db = open(Path::new(":memory:")).unwrap();
+                check(db, &retry, same, committed);
             }
         }
     }

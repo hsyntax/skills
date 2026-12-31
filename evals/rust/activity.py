@@ -154,8 +154,8 @@ def observed_outcome(grade, metric):
     kind, key = metric.split("/")
     if not grade["valid"]:
         return None
-    if kind == "mutation":
-        status = grade.get("mutations", {}).get(key, {}).get("status")
+    if kind in ("mutation", "diagnostic"):
+        status = grade.get(kind + "s", {}).get(key, {}).get("status")
         return status == "killed" if status in ("killed", "survived") else None
     if kind == "contract":
         results = [grade["contracts"][p]["tests"].get(key) for p in ("debug", "release")]

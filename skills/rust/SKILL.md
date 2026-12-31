@@ -84,7 +84,7 @@ Reuse workspace dependencies and features.
 
 - A test filter can match zero tests and still exit 0. Check names with `cargo test -p PACKAGE -- --list`. Never weaken assertions, retry until green or guess completion with sleeps.
 - One error can mask another. Test each bound separately.
-- At **each** [blocked write and flush](examples/failure-injection.md#resume-after-a-stall), assert the input position, exact output prefix and completed flushes before resuming. Repeat the stall. Correct final bytes can hide early reads.
+- At **each** [blocked write and flush](examples/failure-injection.md#resume-after-a-stall), assert the input position, exact output prefix and completed flushes before resuming. Repeat the stall with fresh input ready. Count attempts if even a failed read is forbidden.
 - For [request identity](references/durability.md#test-request-identity), run each replay, alias, changed field and swap of ordered fields both within one batch and across committed calls when supported. Check rollback and retry.
 - Default to safe Rust. Document unsafe preconditions, justify each call and test the safe interface.
 - Start at the first error and its spans. `rustc --explain E0382` for moves. More [pitfalls](references/traps.md).

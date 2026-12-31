@@ -30,6 +30,7 @@ For a [revision pair](README.md#compare-two-versions-of-the-skill), check each p
 | Outcome | Measurement |
 | --- | --- |
 | `mutation/NAME` | The agent's tests catch this defect |
+| `diagnostic/read-ahead` | The agent's tests catch an early read during a blocked write. An unexercised, missing or inconclusive probe gives no measurement. |
 | `heap/CASE` | The workload meets all heap limits |
 | `time/CASE` | Median runtime in nanoseconds, lower is faster. Use [repeated timings](README.md#review-and-compare) for comparisons |
 | `contract/NAME` | This independent test passes in both profiles |

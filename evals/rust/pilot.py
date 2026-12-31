@@ -63,11 +63,17 @@ def check_input(task, source):
                 f"symlink in {folder}")
 
 
-def test(project, *flags):
-    result = run(["cargo", "test", "--locked", "--no-fail-fast", *flags, "--",
-                  "--format", "pretty", "--color", "never", "--test-threads=1"], project, 60)
+def test(project, *flags, markers=None):
+    args = ["cargo", "test", "--locked", "--no-fail-fast", *flags, "--",
+            "--format", "pretty", "--color", "never", "--test-threads=1"]
+    if markers:
+        args.append("--show-output")
+    result = run(args, project, 60)
     matches = re.findall(r"^test (\S+) \.\.\. (ok|FAILED|ignored)", result.stdout, re.M)
     row = {"exit": result.returncode, "tests": dict(matches)}
+    if markers:
+        lines = set(result.stdout.splitlines())
+        row.update({name: text in lines for name, text in markers.items()})
     if result.returncode:
         row["detail"] = result.stdout[-1800:]
     return row
@@ -106,6 +112,52 @@ def integration(project, path):
         target.unlink()
 
 
+def matched_result(fault, control, expected):
+    """Discount tests that also fail when the wrapper preserves semantics."""
+    for row in (fault, control):
+        if (outcome(row) == "inconclusive" or row["tests"].keys() != expected
+                or row["tests"].get("tests::legacy") != "ok"):
+            return "inconclusive"
+        if "ignored" in row["tests"].values():
+            return "inconclusive"
+    if any(status == "FAILED" and control["tests"][name] == "ok"
+           for name, status in fault["tests"].items()):
+        return "killed"
+    return "survived"
+
+
+def read_ahead(project, source, expected, *, control=False):
+    """Probe blocked writes independently of the four scored mutations."""
+    renamed, entries = re.subn(r"(?m)^pub\s+fn\s+pump\b", "pub fn original_pump", source)
+    # Keep the prefetched result on its stream, including EOF or an I/O error.
+    modified, structs = re.subn(r"\bpub\s+struct\s+Relay\s*\{",
+                                r"\g<0> probe_saved: Option<std::io::Result<Option<u8>>>,", renamed)
+    if entries != 1 or structs != 1:
+        return {"status": "inconclusive", "reason": "unsupported pump or Relay declaration"}
+    task = HARD / "relay"
+    path = project / "src/lib.rs"
+    try:
+        path.write_text(modified + "\n" + (task / "read-ahead.rs").read_text())
+        own = test(project, "--lib", "--tests", markers={
+            "attempted": "relay probe attempted a read",
+            "consumed": "relay probe consumed a byte",
+        })
+        status = outcome(own) if own["tests"].keys() == expected else "inconclusive"
+        if status == "killed" and not own["attempted"]:
+            status = "inconclusive"
+        if status == "survived" and not own["consumed"]:
+            status = "not_exercised"
+        if control:
+            hidden = integration(project, task / "contracts.rs")
+            for row, name in [(own, "tests::resume_short_write_then_flush"),
+                              (hidden, "partial_writes_and_flush_barriers")]:
+                require(outcome(row) == "killed" and row["tests"].get(name) == "FAILED",
+                        f"read-ahead escaped {name}: {row}")
+        return {"status": status, "result": own}
+    finally:
+        path.write_text(source)
+
+
 def mutate(project, task, spec, source, expected, *, control, defects):
     # Wrap the public operation. No dependence on candidate variable names,
     # line numbers or a particular algorithm.
@@ -124,12 +176,25 @@ def mutate(project, task, spec, source, expected, *, control, defects):
             results[file.stem] = {"status": "inconclusive", "reason": "entry not found"}
             continue
         path = project / "src/lib.rs"
-        path.write_text(renamed + "\n" + file.read_text())
+        wrapper = file.read_text()
+        path.write_text(renamed + "\n" + wrapper)
         own = test(project, "--lib", "--tests")
         status = outcome(own)
         if own["tests"].get("tests::legacy") != "ok" or own["tests"].keys() != expected:
             status = "inconclusive"
         results[file.stem] = {"status": status, "result": own}
+        if task == HARD / "ledger" and file.stem == "undirected":
+            # Preserve the copy, lookup table and comparisons. Only the rewrite
+            # differs, so allocation assertions alone cannot earn credit.
+            require(wrapper.count("*row = *old;") == 1, "stale ledger control")
+            neutral = wrapper.replace("*row = *old;", "std::hint::black_box(old);")
+            path.write_text(renamed + "\n" + neutral)
+            matched = test(project, "--lib", "--tests")
+            status = matched_result(own, matched, expected)
+            results[file.stem].update(status=status, control=matched)
+            if control:
+                require(complete(matched, expected), f"ledger control failed: {matched}")
+            path.write_text(renamed + "\n" + wrapper)
         if control:
             # Prove each defect is real independently of the reference tests.
             external = integration(project, task / "contracts.rs")
@@ -208,7 +273,10 @@ def grade(task, bundle, work, *, edges=False):
     if (candidate / "tests").exists():
         shutil.copytree(candidate / "tests", project / "tests")
     source = (project / "src/lib.rs").read_text()
-    result = {"source": fingerprint(project), "mutation_set": "edges" if edges else "default"}
+    mutation_set = "edges" if edges else "default"
+    if task.parent == HARD:
+        mutation_set = "hard-v2"
+    result = {"source": fingerprint(project), "mutation_set": mutation_set}
     own = {p: test(project, *flags) for p, flags in PROFILES.items()}
     result["own"] = own
     result["quality"] = {}
@@ -228,6 +296,11 @@ def grade(task, bundle, work, *, edges=False):
         defects = ROOT / "edges" / task.name if edges else task / "mutations"
         mutations = mutate(project, task, spec, source, baseline["tests"].keys(),
                            control=bundle is None, defects=defects)
+        if task == HARD / "relay":
+            probe = read_ahead(project, source, baseline["tests"].keys(), control=bundle is None)
+            result["diagnostics"] = {"read-ahead": probe}
+            if bundle is None:
+                require(probe["status"] == "killed", f"invalid read-ahead control: {probe}")
     result["mutations"] = mutations
     external = contracts(project, task)
     result["contracts"] = external

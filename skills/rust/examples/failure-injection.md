@@ -151,4 +151,4 @@ fn stalled_printer_leaves_the_next_label_untouched() {
 }
 ```
 
-Run `cargo test stalled_printer`. The first two calls block on write, the next two on flush. Try fetching the next label early and buffering it. Even if the final printout stays correct, the input assertion must fail.
+Run `cargo test stalled_printer`. The first two calls block on write, the next two on flush. Leave the next label ready. If the input can block too, count read attempts. An early read can leave the cursor unchanged. Try fetching the next label early and buffering it. Even if the final printout stays correct, the input assertion must fail.

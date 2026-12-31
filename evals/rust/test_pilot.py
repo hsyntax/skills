@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pilot import HARD, TASKS, check_input, complete, fingerprint, measure, outcome
+from pilot import HARD, TASKS, check_input, complete, fingerprint, matched_result, measure, outcome
 from prepare import SKILL, prepare
 from score import WEIGHTS, blind, read, report, score, write
 
@@ -86,6 +86,22 @@ class Fixtures(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         measure(project, TASKS / "feed", spec)
+
+    def test_charge_only_failures_unique_to_the_defect(self):
+        def result(*failures):
+            tests = {name: "FAILED" if name in failures else "ok"
+                     for name in ("tests::legacy", "allocation", "direction")}
+            return {"exit": 101 if failures else 0, "tests": tests}
+
+        names = result()["tests"].keys()
+        overhead = result("allocation")
+        self.assertEqual(matched_result(overhead, overhead, names), "survived")
+        self.assertEqual(matched_result(result("allocation", "direction"), overhead, names), "killed")
+        self.assertEqual(matched_result(result("direction"), result(), names), "killed")
+        for invalid in [result("tests::legacy"), {"exit": 124, "tests": {}},
+                        {"exit": 0, "tests": {"tests::legacy": "ok"}}]:
+            self.assertEqual(matched_result(overhead, invalid, names), "inconclusive")
+            self.assertEqual(matched_result(invalid, overhead, names), "inconclusive")
 
     def test_mutation_and_inventory(self):
         ok = {"exit": 0, "tests": {"a": "ok"}}

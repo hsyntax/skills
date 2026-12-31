@@ -72,6 +72,19 @@ fn trace(batches: &[&[Transfer<'_>]]) {
 #[test]
 fn paired_rows_and_individual_retries() {
     let seed = tx(0, "cash", "E", 1);
+    // Run each identity change against a pending receipt and a committed one.
+    // After an aborted batch the rejected input can claim the ID on retry.
+    for retry in [
+        seed,
+        tx(0, "C", "escrow", 1),
+        tx(0, "fees", "E", 1),
+        tx(0, "cash", "F", 1),
+        tx(0, "cash", "E", 2),
+        tx(0, "E", "cash", 1),
+    ] {
+        trace(&[&[seed, retry], &[retry], &[seed]]);
+        trace(&[&[seed], &[retry], &[seed]]);
+    }
     let choices = [
         tx(0, "C", "escrow", 1),
         tx(0, "C", "escrow", 0),

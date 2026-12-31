@@ -1,10 +1,10 @@
-"""Replay specific blind spots reported in results/415 and results/416."""
+"""Replay specific blind spots reported in results/415, results/416 and results/444."""
 
 from pathlib import Path
 import shutil
 import tempfile
 
-from pilot import HARD, TASKS, complete, grade, integration, outcome, require, test
+from pilot import HARD, TASKS, complete, grade, integration, outcome, read_ahead, require, test
 
 # Synthetic submissions derived from the references, never the original agents'
 # code. Each weakened suite should miss exactly one fault from results/416
@@ -26,9 +26,9 @@ CASES = [
     (HARD / "cache", "rejected", [
         ("            put(2, 2, 21, 3, 8),\n", ""),
     ]),
-    # A changed amount exercises conflicts without testing direction alone.
+    # Exercise direction after commit, but only a changed amount in one batch.
     (HARD / "ledger", "undirected", [
-        ('tx(0, "E", "C", 0)', 'tx(0, "C", "E", 1)'),
+        ('&[first, reverse]', '&[first, tx(0, "C", "E", 1)]'),
     ]),
 ]
 
@@ -85,6 +85,20 @@ def check_relay(work):
     require(complete(weak, strong["tests"]),
             f"expected status-only assertion to miss extra read: {weak}")
     print("relay: checking status alone missed the extra read")
+
+    # A prefetched byte is returned later. Without the cursor assertion even
+    # the exact final payload, flush count and intermediate prefixes pass.
+    unchecked = replace(source, "assert_eq!(data, [0, 0, 0]);", "")
+    path.write_text(unchecked)
+    probe = read_ahead(project, unchecked, strong["tests"].keys())
+    require(probe["status"] == "survived", f"read-ahead changed final output: {probe}")
+    print("relay: checking output alone missed read-ahead on a blocked write")
+    # The starter has a single unstalled test. Distinguish absence of a
+    # triggering input from a fault that ran but escaped the assertions.
+    starter = (task / "starter/src/lib.rs").read_text()
+    path.write_text(starter)
+    probe = read_ahead(project, starter, {"tests::legacy"})
+    require(probe["status"] == "not_exercised", f"read-ahead incorrectly reported: {probe}")
 
 
 def observed_regressions():

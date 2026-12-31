@@ -24,6 +24,8 @@ class References(unittest.TestCase):
                     kind, name = target.split("/")
                     if kind == "mutation":
                         self.assertTrue((task / "mutations" / (name + ".rs")).is_file())
+                    elif kind == "diagnostic":
+                        self.assertTrue((task / (name + ".rs")).is_file())
                     elif kind == "contract":
                         self.assertIn(name, rubric["contracts"])
                     else:
@@ -53,6 +55,11 @@ class References(unittest.TestCase):
         self.assertIs(observed_outcome(grade, "contract/z"), True)
         self.assertIs(observed_outcome(grade, "mutation/y"), False)
         self.assertIsNone(observed_outcome(grade, "mutation/missing"))
+        self.assertIsNone(observed_outcome(grade, "diagnostic/read-ahead"))
+        for status, expected in [("not_exercised", None), ("inconclusive", None),
+                                 ("survived", False), ("killed", True)]:
+            grade["diagnostics"] = {"read-ahead": {"status": status}}
+            self.assertIs(observed_outcome(grade, "diagnostic/read-ahead"), expected)
         self.assertIsNone(observed_outcome(dict(grade, valid=False), "heap/x"))
 
         def row(status, value):
