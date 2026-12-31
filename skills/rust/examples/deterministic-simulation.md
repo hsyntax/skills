@@ -1,6 +1,6 @@
 # Replay a retry schedule
 
-Simulate three timeouts followed by success, a permanent failure, and an outage that lasts beyond the retry limit. The script controls the network responses, a seeded generator supplies jitter, and [Tokio's paused clock](https://tokio.rs/tokio/topics/testing) advances when the runtime is idle. All three scenarios run the same retry function.
+Test one retry loop under three schedules. Succeed after three timeouts, stop on a permanent error, give up after four timeouts. Script responses and seed the jitter. [Tokio's paused clock](https://tokio.rs/tokio/topics/testing) advances when the runtime is idle.
 
 ```sh
 cargo new --lib retries
@@ -9,7 +9,7 @@ cargo add --dev tokio --features macros,rt,time,test-util
 cargo add --dev rand_chacha@0.9
 ```
 
-Replace `src/lib.rs` with the following code. The caller supplies a fresh future for each attempt and a sleep function. Only retry operations that are safe to repeat.
+Replace `src/lib.rs`. Pass in a fresh future per attempt and a sleep function. Retry only operations safe to repeat.
 
 ```rust
 use std::future::Future;
@@ -110,8 +110,8 @@ mod tests {
 }
 ```
 
-Run `cargo test`. Replay the jittered case with `cargo test tests::succeeds_on_fourth_attempt -- --exact` and the same lockfile. To freeze a failure independently of the generator, replace the jitter array initializer with the three recorded values and remove the unused generator setup.
+Run `cargo test`. Replay with `cargo test tests::succeeds_on_fourth_attempt -- --exact` and the same lockfile. To reproduce a failure across generator changes, hard-code the three recorded jitter values and remove the generator setup.
 
-To check sensitivity in a scratch copy, change the last delay from 40 to 30. The fourth call should occur 10 ms early and fail the schedule assertion. Restore the original delay.
+In a scratch copy, change the last delay from 40 to 30. The fourth call arrives 10 ms early. Expect the schedule assertion to fail. Restore the delay.
 
-This test controls response order and timer deadlines in one task. Paused time alone cannot reproduce arbitrary thread schedules. For message reordering or dropped replies, record the delivery decisions too. For shared memory races, use the [Loom example](model-checking.md).
+Paused time controls timers in this task. Record delivery decisions to replay reordering or lost replies. For thread interleavings and shared memory races, use [Loom](model-checking.md).

@@ -1,34 +1,32 @@
 # Test allocation and memory budgets
 
-Choose a specific operation, workload and phase. For example, a fresh result with up to four label runs must allocate zero times, while larger results may spill. For a reusable decoder, the contract might instead cover repeated calls after warm-up. State which promise the caller relies on.
-
-See the [complete storage example](../examples/inline-storage.md) for a library, integration tests, a deliberate regression and a Criterion benchmark.
+In the [labels example](../examples/inline-storage.md), a fresh result with up to four runs must allocate zero times. Five may spill. A reusable decoder may promise zero allocations only **after warm-up**. Name the operation, workload and phase before counting.
 
 ## What to measure
 
-| Question | Measurement | What can escape it |
+| Question | Measure | Easy to miss |
 |---|---|---|
-| Does the hot path allocate? | Total allocation count and requested bytes during the operation | Net live bytes can return to zero after temporary allocations |
-| Does a result retain too much memory? | Live bytes while results coexist and peak live bytes during the workload | Allocation traffic alone does not show lifetimes. A borrowed field can retain its whole input |
-| Has a frequently stored value grown? | [`size_of`](https://doc.rust-lang.org/std/mem/fn.size_of.html) and [`align_of`](https://doc.rust-lang.org/std/mem/fn.align_of.html) of the enclosing type | Out-of-line buffers and memory shared across owners |
-| Did a copy appear? | Count bytes copied at the relevant boundary or inspect a CPU profile | A copy into a reused buffer can allocate nothing |
-| Did the change help callers? | Repeated optimized timings and peak memory on representative inputs | A smaller allocation count can coincide with slower execution |
+| Does it allocate? | Total count and requested bytes | Temporary allocations can leave zero live bytes |
+| What stays live? | Live bytes with concurrent results, peak live bytes | A borrowed field can retain the entire input |
+| Did the record grow? | [`size_of`](https://doc.rust-lang.org/std/mem/fn.size_of.html) and [`align_of`](https://doc.rust-lang.org/std/mem/fn.align_of.html) of the owner | Separate buffers and shared storage |
+| Did it copy? | Bytes copied at the boundary or a CPU profile | A copy into reused storage can allocate nothing |
+| Did callers benefit? | Repeated optimized timings and peak memory on representative inputs | Fewer allocations can still take longer |
 
 ## Enforce a hot-path budget
 
-1. Place the check in a separate integration test binary. [`allocation_counter::measure`](https://docs.rs/allocation-counter/latest/allocation_counter/fn.measure.html) installs a global allocator when linked and observes the calling thread. Keep it out of the application and timing benchmark. If the binary already declares a global allocator, use the project's instrumentation or a separate compatible harness.
-2. Build fixtures, initialize lazy state and reserve scratch space **outside** the measurement for a steady-state promise. For a cold-call promise, include initialization. Test both if both matter. Do not warm away work the contract includes.
-3. Measure the production operation. Feed inputs through `std::hint::black_box`, keep the result observable and check its contents outside the counter. Exclude formatting, logging and assertions introduced by the test. Use `count_total` for events and `bytes_total` for requested bytes. If a nonzero budget is justified, cap it with a documented upper bound.
-4. Include empty input, a typical case, the exact capacity and one beyond it. Verify a known allocating control so a missing counter cannot silently pass. Run in release as well as debug. Allocation counts are observations of a particular compiled program. The [optimizer can elide allocations](https://doc.rust-lang.org/std/alloc/trait.GlobalAlloc.html), so correctness and safety must never depend on those counts.
-5. For parallel work, measure inside each worker or use an isolated process-wide profiler. A caller-thread counter misses work on other threads, including async tasks that migrate. A single test thread does not turn off worker pools. State whether native allocations or other allocators are outside the instrumented path.
+1. **Isolate** — Link [`allocation_counter::measure`](https://docs.rs/allocation-counter/latest/allocation_counter/fn.measure.html) in a separate integration test binary. It installs a global allocator. Keep it out of the app and timing benchmarks. Already have one? Use project instrumentation or a compatible harness.
+2. **Set up** — Build fixtures outside the count. For steady state, initialize lazy values and reserve scratch first. For cold calls, count initialization. Test both if promised.
+3. **Count** — Call production code with `std::hint::black_box` inputs. Keep the result observable. Assert its contents outside the counter. Exclude test formatting and logging. Cap `count_total` (events) and `bytes_total` (requested bytes). Document nonzero limits.
+4. **Check the counter** — Include a known allocation. Test empty, typical, exact capacity and one beyond in debug and release. Counts describe this build. The [optimizer can elide allocations](https://doc.rust-lang.org/std/alloc/trait.GlobalAlloc.html). Never rely on counts for correctness or safety.
+5. **Check coverage** — The counter sees only the calling thread. Measure in each worker or use an isolated process-wide profiler. Async tasks can migrate. Even one test thread can start pools. List excluded allocators and native calls.
 
 ## Layout regressions
 
-Set a size ceiling for the **whole owner** that represents a real constraint, such as a record density target. Account for alignment, padding, enum variants and optional fields. Gate target-specific checks with the applicable `cfg` and run them on the deployment target. Use equality only where an exact layout is required and guaranteed. The size of a `Vec` header excludes its buffer. Multiplying an inline size by the number of live owners gives a first estimate of the storage cost.
+Set a ceiling for the **whole owner** from the required record density. Include alignment, padding, enum variants and optional fields. Multiply by live owners for a first estimate. Count buffers separately (`Vec` stores only its header inline). Gate target-specific checks with `cfg` and run on the deployment target. Assert equality only for a required, guaranteed layout.
 
 ## Find heap and CPU costs
 
-To identify allocation sites, extend the [labels example](../examples/inline-storage.md) with a separate [DHAT](https://docs.rs/dhat/) executable. Run `cargo add --dev dhat@0.3` and `mkdir -p examples`. Create `examples/heap.rs`. Only this executable uses DHAT's allocator.
+**Heap** — In the [labels example](../examples/inline-storage.md), run `cargo add --dev dhat@0.3` and `mkdir -p examples`. Create `examples/heap.rs`. Only this executable uses [DHAT](https://docs.rs/dhat/).
 
 ```rust
 use std::hint::black_box;
@@ -45,9 +43,9 @@ fn main() {
 }
 ```
 
-Run `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo run --release --example heap`. Open the resulting `dhat-heap.json` in a local DHAT viewer. Inspect allocation sites by total blocks, total bytes and bytes live at the peak. Here each result is dropped after one call. To investigate retention, hold the same number of outputs concurrently as the real workload. Account for the storage used to keep them alive.
+Run `CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo run --release --example heap`. Open `dhat-heap.json` in a local DHAT viewer. Check blocks, total bytes and live bytes at peak by allocation site. Each call here drops its result. To test retention, keep as many outputs live as the caller does. Include storage for those outputs.
 
-For CPU sampling, use a **separate uninstrumented build** with symbols and a workload long enough to sample. On Linux hosts with profiling enabled, replace `APP` and the arguments with the actual binary and workload. Adjust the path for custom targets or build directories.
+**CPU** — Use a separate build with symbols and no allocator instrumentation. On Linux with profiling enabled, substitute the binary, build path and a workload long enough to sample.
 
 ```sh
 CARGO_PROFILE_RELEASE_DEBUG=line-tables-only cargo build --release --bin APP
@@ -55,10 +53,11 @@ perf record --call-graph dwarf -- target/release/APP ARGS
 perf report --stdio
 ```
 
-Check inclusive and self time in [the report](https://man7.org/linux/man-pages/man1/perf-report.1.html). Look for repeated parsing, copying, allocator calls, or lock contention. CPU samples can miss time spent waiting for I/O. Use request traces and wall-clock latency for waits. If the host restricts sampling, profile on an approved runner. Timings alone cannot tell you which function is responsible. Remeasure the original workload without profilers.
+Check inclusive and self time in [the report](https://man7.org/linux/man-pages/man1/perf-report.1.html). Look for repeated parsing, copies, allocations and lock contention. CPU samples can miss I/O waits. Trace requests and measure wall time for waits. If sampling is restricted, use an approved runner. Timings alone can't identify the function. Retime without profilers.
 
 ## Timing regressions
 
-Use [Criterion baselines](https://bheisler.github.io/criterion.rs/book/user_guide/command_line_options.html) with stable benchmark names and identical input distributions. Save the baseline before editing, then compare without overwriting it. Keep the baseline artifacts available across builds. Record the build, host, sample settings and throughput or latency objective.
+Save a [Criterion baseline](https://bheisler.github.io/criterion.rs/book/user_guide/command_line_options.html) before editing. Keep it across builds. Match benchmark names and input distributions. Record build, host, sample settings and latency or throughput target.
 
-Agree on a practically meaningful slowdown for the workload. For example, with a 5% time budget, a repeated slowdown whose confidence interval lies wholly above 5% warrants investigation. If the interval straddles the budget, collect more samples on a quiet runner. Treat noisy or missing data as inconclusive. A Criterion report by itself does not enforce a CI threshold. Use the project's comparison check for that. Keep deterministic count and layout assertions in fast tests, and time-sensitive comparisons on consistent hardware.
+- **5% slowdown budget** — Investigate a repeatable slowdown with the entire confidence interval above 5%. If it crosses 5%, collect more samples on a quiet runner. Missing or noisy data is inconclusive.
+- **CI** — Enforce the threshold with the project's comparison check. Criterion alone reports results. Run count and layout checks in fast tests, timings on consistent hardware.

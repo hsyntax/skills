@@ -1,8 +1,8 @@
 # Check a small collection's allocation budget
 
-Collapse adjacent equal labels while preserving order. Suppose typical inputs contain at most four runs but longer results are valid. The example sets two budgets for that workload. A fresh result with at most four labels should avoid heap allocation, and two result headers including inline storage should fit in 64 bytes on the example's 64-bit target. These are example requirements. Choose real limits from the [data distribution and memory budget](../references/data-structures.md#choose-an-inline-capacity).
+Collapse adjacent equal labels in order. Keep up to four runs inline with zero heap allocations. Allow longer results to spill. On this 64-bit target, two `Labels` values including inline storage must fit in 64 bytes. Set real limits from the [data distribution and memory budget](../references/data-structures.md#choose-an-inline-capacity).
 
-Use a fresh library. The example uses the array syntax of `smallvec` 1.x and a current stable Rust toolchain. Use the version already selected in an existing project.
+Use current stable Rust and `smallvec` 1.x array syntax for this new library. In a workspace, keep its chosen version.
 
 ```sh
 cargo new --lib labels
@@ -14,7 +14,7 @@ mkdir -p tests benches
 
 ## Implementation
 
-Replace `src/lib.rs`. Keep the inline capacity private. Callers only need a slice. Reserving space for the entire input would force an unnecessary allocation when many adjacent labels are equal.
+Replace `src/lib.rs`. Expose a slice and keep capacity private. Reserving the input length can force a spill even when all labels match.
 
 ```rust
 use smallvec::SmallVec;
@@ -40,7 +40,7 @@ pub fn collapse(input: &[u32]) -> Labels {
 
 ## Correctness, allocation and size tests
 
-Create `tests/storage.rs`. Only this test binary uses the counting allocator. A zero **total** catches temporary allocations even if the function returns an inline value. The five-run case checks that the counter observes a spill.
+Create `tests/storage.rs`. Count allocations only in this test binary. Check the **total** to catch temporary buffers. Five runs must spill so the counter sees an allocation.
 
 ```rust
 use labels::collapse;
@@ -92,9 +92,10 @@ fn two_labels_fit_the_record_budget() {
 }
 ```
 
-Run `cargo test --test storage` and `cargo test --release --test storage`. In a scratch copy replace `SmallVec::new()` with `SmallVec::with_capacity(input.len())`. Six inputs collapse to four runs, so the values still match while the allocation check should fail. Restore the constructor.
+Run `cargo test --test storage` and `cargo test --release --test storage`. Check both guards in a scratch copy.
 
-To check the size guard on a 64-bit target, temporarily raise the inline capacity from 4 to 16. The larger owner should exceed the record budget. Restore the original capacity and rerun the tests. A real capacity change calls for reviewing both the spill threshold and the owner size.
+- **Allocations** — Replace `SmallVec::new()` with `SmallVec::with_capacity(input.len())`. Six labels collapse to four runs. The values still match but the allocation check fails. Restore the constructor.
+- **Size** — Raise capacity from 4 to 16 on a 64-bit target. Expect the two owners to exceed 64 bytes. Restore capacity and rerun. Review both size and spill threshold whenever capacity changes.
 
 ## Timing comparison
 
@@ -106,7 +107,7 @@ name = "storage"
 harness = false
 ```
 
-Create `benches/storage.rs`. Both candidates receive the same borrowed input and produce fresh owned results. Include the first spill and a larger result. Compare reused buffers separately if the production caller can retain capacity.
+Create `benches/storage.rs`. Borrow the same input and build fresh results. Include the first spill and a larger case. Benchmark buffer reuse separately if the caller retains capacity.
 
 ```rust
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
@@ -148,4 +149,4 @@ cargo bench --bench storage -- --save-baseline before
 cargo bench --bench storage -- --baseline before
 ```
 
-Within one run, compare `vec` and `inline` at the same run count. Across revisions, Criterion compares each ID with its own saved measurement. Check the [regression criteria](../references/allocation-testing.md#timing-regressions) before drawing a conclusion. These cases isolate the cost of building and dropping a result. They do not establish the distribution of real inputs.
+Compare `vec` and `inline` at equal run counts. Across revisions, compare each Criterion ID against its own baseline. Apply the [regression criteria](../references/allocation-testing.md#timing-regressions). This measures building and dropping results. Measure the real input distribution separately.

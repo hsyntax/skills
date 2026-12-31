@@ -1,6 +1,6 @@
 # Fail an output stream after a short write
 
-Start with the [scores program](scores.md). Append this module to `src/main.rs`. The production function already accepts a writer, so the test can inject a fault without special flags or a live filesystem.
+Fail a write after `an` or fail the flush after `ann 9\n`. Pass a test writer to the [scores program](scores.md). Append this module to `src/main.rs`.
 
 ```rust
 #[cfg(test)]
@@ -66,6 +66,6 @@ mod faults {
 }
 ```
 
-Run `cargo test faults::`. Replay one case with `cargo test faults::failed_flush_reaches_the_caller -- --exact`. Both tests should observe a specific error and the exact bytes accepted before failure. Removing the final flush in a scratch copy should make the second test fail.
+Run `cargo test faults::`. Check the exact bytes, error kind and flush count. Replay with `cargo test faults::failed_flush_reaches_the_caller -- --exact`. In a scratch copy, remove the final flush. Expect that test to fail.
 
-An error can leave a visible prefix. Retrying the entire operation can duplicate that prefix on another connection. For a retrying adapter, script the next result too and assert the bytes sent across all attempts.
+A retry on another connection can duplicate the prefix. Script the next result and check the bytes across all attempts.

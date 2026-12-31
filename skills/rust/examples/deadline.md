@@ -1,6 +1,6 @@
 # Bound an async operation
 
-Test a deadline with Tokio's [paused clock](https://tokio.rs/tokio/topics/testing). Keep the operation in the calling task so the deadline owns the underlying future. A retry loop can use this pattern when each attempt is safe to cancel.
+Set a five-second deadline with [Tokio's paused clock](https://tokio.rs/tokio/topics/testing). Pass the operation directly to `timeout` so expiry drops the future. Retry only cancellation-safe attempts.
 
 ```sh
 cargo new --lib deadline
@@ -8,7 +8,7 @@ cd deadline
 cargo add --dev tokio --features macros,rt,sync,time,test-util
 ```
 
-Replace `src/lib.rs` with these tests.
+Replace `src/lib.rs`.
 
 ```rust
 #[cfg(test)]
@@ -50,6 +50,6 @@ mod tests {
 }
 ```
 
-Run `cargo test`. Both tests use virtual time. The second checks that the operation started and its sender was dropped without sending. The write before suspension survives timeout. Dropping a future does not roll back its effects.
+Run `cargo test`. At one virtual second, expect `42`. At timeout, expect a closed channel and `started == true`. Dropping the sender leaves the earlier write intact.
 
-This operation borrows `started`, so it can run inline without `'static` ownership. For a spawned task, passing its [`JoinHandle`](https://docs.rs/tokio/latest/tokio/task/struct.JoinHandle.html) by value to [`timeout`](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html) detaches the task on expiry. Pass `&mut handle` to retain control, then [cancel and join the task](../references/crates.md#tasks-and-cancellation) on timeout.
+The inline future borrows `started` without a `'static` bound. Passing a spawned task's [`JoinHandle`](https://docs.rs/tokio/latest/tokio/task/struct.JoinHandle.html) by value to [`timeout`](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html) detaches it on expiry. Pass `&mut handle`, then [cancel and join the task](../references/crates.md#tasks-and-cancellation).

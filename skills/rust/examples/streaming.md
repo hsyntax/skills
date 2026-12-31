@@ -1,13 +1,13 @@
 # Read length-prefixed records with bounded storage
 
-A file contains records with a two-byte big-endian length followed by that many bytes. Empty records are valid. A clean end of file between records differs from a truncated header or payload. Give the caller control of the maximum payload and let it reuse one buffer across the entire file.
+Read a big-endian `u16` length and that many bytes. Zero length → empty record. EOF between records → `None`. Partial header or payload → `UnexpectedEof`.
 
 ```sh
 cargo new --lib frames
 cd frames
 ```
 
-Replace `src/lib.rs`. The returned slice borrows only the scratch buffer. Callers can inspect the stream while using a record, but must finish with that record before filling the same buffer again.
+Replace `src/lib.rs`. Reuse one scratch buffer. Its length sets the payload limit. The result borrows only that buffer. Inspect the stream freely, but finish with the record before refilling the buffer.
 
 ```rust
 use std::io::{self, BufRead, ErrorKind};
@@ -66,6 +66,6 @@ mod tests {
 }
 ```
 
-Run `cargo test`. The one-byte reader forces the header across reads. The oversized input has no payload, so the error kind also checks that the limit is enforced before reading the body.
+Run `cargo test`. A one-byte reader splits the header. The oversized record has no payload. Expect `InvalidData` before any body read.
 
-For a format with large payloads, stream each body to a sink and check that the expected number of bytes arrived. Bound total work separately for an untrusted stream. See the [file CLI](file-cli.md) for an adapter that sets a 4 KiB limit.
+For large bodies, stream to a sink and check the byte count. Bound total work separately on untrusted streams. The [file CLI](file-cli.md) caps each record at 4 KiB.

@@ -1,8 +1,8 @@
 # Check the optimized ranking against a full sort
 
-Start with the [scores program](scores.md). In its project run `cargo add --dev proptest@1`. Append this module to `src/main.rs` so the test can call the private ranking function.
+For every generated input, `top_three` must return the first three rows of a full ranking. In the [scores program](scores.md), run `cargo add --dev proptest@1`. Append this module to `src/main.rs` to reach the private function.
 
-The property is that the selected rows equal the first three rows of a full ranking for every generated input. Use short lists and a small name and score range to exercise duplicates, negative totals and ties. These bounds keep sums inside `i64`. The separate overflow regression still matters.
+Use short lists, eight names and scores from −5 to 5 to generate duplicates, negative totals and ties. Sums fit `i64`. Keep the separate overflow regression.
 
 ```rust
 #[cfg(test)]
@@ -37,13 +37,13 @@ mod properties {
 }
 ```
 
-Run once with fresh inputs. For a repeatable sweep, set the [case count and seed](https://docs.rs/proptest/latest/proptest/test_runner/struct.Config.html).
+Run fresh inputs, then fix the [case count and seed](https://docs.rs/proptest/latest/proptest/test_runner/struct.Config.html) for replay.
 
 ```sh
 cargo test agrees_with_full_sort
 PROPTEST_CASES=1024 PROPTEST_RNG_SEED=494 cargo test agrees_with_full_sort
 ```
 
-On failure, let shrinking finish. Save the minimal input and the generated regression entry if the project uses file persistence. Rerun with the same lockfile and generator, then add a named test with literal input and expected rows. A seed can change meaning when a strategy changes.
+Let shrinking finish. Save the minimal input and any persisted regression entry. Rerun with the same lockfile and generator. A changed strategy can reinterpret a seed. Keep a named test with literal input and expected rows.
 
-To check sensitivity in a scratch copy, reverse the tie break in `top_three` and rerun the seeded command. The reference calculation should catch it. Restore the original ordering before finishing.
+In a scratch copy, reverse the tie break in `top_three`. Rerun the seeded command and expect a mismatch. Restore the ordering.

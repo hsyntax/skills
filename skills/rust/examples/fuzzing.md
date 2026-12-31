@@ -1,8 +1,8 @@
 # Fuzz a run counter
 
-Check a small pure function against an independent calculation. This example uses a local toy library with no external services. Follow the [Rust Fuzz Book](https://rust-fuzz.github.io/book/cargo-fuzz/tutorial.html) for platform prerequisites. Use a supported Linux or macOS host, nightly Rust, a C++ compiler and `cargo-fuzz`. Keep the project's default toolchain intact.
+Compare a byte counter with slice grouping in a local library. Use a supported Linux or macOS host, nightly Rust, a C++ compiler and `cargo-fuzz`. See the [Rust Fuzz Book](https://rust-fuzz.github.io/book/cargo-fuzz/tutorial.html). Keep the default toolchain.
 
-If the tools are missing, install them once with `rustup toolchain install nightly --profile minimal` and `cargo install cargo-fuzz --locked`. For this exercise start in an empty directory.
+Install missing tools with `rustup toolchain install nightly --profile minimal` and `cargo install cargo-fuzz --locked`. Start in an empty directory.
 
 ```sh
 cargo new --lib runs
@@ -10,7 +10,7 @@ cd runs
 cargo +nightly fuzz init -t longest
 ```
 
-Replace `src/lib.rs` with a function that returns the longest consecutive run of equal bytes. Empty input has no runs.
+Replace `src/lib.rs`. Return the longest run of equal bytes, or zero for empty input.
 
 ```rust
 pub fn longest(bytes: &[u8]) -> usize {
@@ -36,7 +36,7 @@ fn includes_the_final_run() {
 }
 ```
 
-Replace `fuzz/fuzz_targets/longest.rs` with this target. It compares the running counter with slice grouping. A disagreement fails even when neither implementation panics on its own.
+Replace `fuzz/fuzz_targets/longest.rs`. Assert agreement on every input. A wrong answer alone must fail the target.
 
 ```rust
 #![no_main]
@@ -53,7 +53,7 @@ fuzz_target!(|bytes: &[u8]| {
 });
 ```
 
-Run the examples first, seed the corpus, then set a finite budget for a quick check.
+Run the tests, seed the corpus and bound the run.
 
 ```sh
 cargo test
@@ -62,4 +62,4 @@ printf 'abbccc' > fuzz/corpus/longest/trailing
 cargo +nightly fuzz run longest -- -runs=10000 -max_len=256
 ```
 
-To replay a single input, run `cargo +nightly fuzz run longest fuzz/corpus/longest/trailing`. On failure, substitute the reported artifact path. Minimize it with `cargo +nightly fuzz tmin longest ARTIFACT`, rerun the reduced case, and turn that input and expected result into a regular regression test. Record the toolchain, target, options and input. A clean run only describes the inputs tried.
+Replay with `cargo +nightly fuzz run longest fuzz/corpus/longest/trailing`. On failure, use the reported artifact path. Minimize with `cargo +nightly fuzz tmin longest ARTIFACT`. Replay the reduced input and keep it with its expected result as a regression test. Record the toolchain, target, options and input. A clean run covers only the inputs tried.

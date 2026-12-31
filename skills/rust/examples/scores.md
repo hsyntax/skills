@@ -1,6 +1,6 @@
 # Rank scores from JSON
 
-For a small JSON array on stdin, sum repeated names and print the top three. Break ties by name. Reject invalid input or overflow before writing any rows. This example keeps the whole input in memory.
+Read a small JSON array from stdin into memory. Sum scores by name. Print the top three, breaking ties by name. Reject malformed input and overflow before writing any rows.
 
 ```sh
 cargo new scores
@@ -9,7 +9,7 @@ cargo add serde --features derive
 cargo add serde_json thiserror
 ```
 
-Replace `src/main.rs` with the following program.
+Replace `src/main.rs`.
 
 ```rust
 use serde::Deserialize;
@@ -125,6 +125,6 @@ cargo test
 printf '%s\n' '[{"name":"ann","score":4},{"name":"ann","score":5}]' | cargo run --quiet
 ```
 
-Expect `ann 9`. With more than three names, [`select_nth_unstable_by`](https://doc.rust-lang.org/std/primitive.slice.html#method.select_nth_unstable_by) puts the fourth row at index 3. The three rows before it are the winners, still unordered. Only those three need sorting. Use the same tie break in both steps so a tie at the cutoff cannot change the winners.
+Expect `ann 9`. For four or more names, [`select_nth_unstable_by`](https://doc.rust-lang.org/std/primitive.slice.html#method.select_nth_unstable_by) puts fourth place at index 3. Sort only the three winners before it. Use the same tie break for selection and sorting to keep the cutoff deterministic.
 
-The ranked rows borrow the decoded names. Only an overflow error needs its own copy of a name. The tests pass a byte slice and a vector directly to the same function used by the CLI.
+Borrow decoded names for ranking. Copy a name only on overflow. Test the CLI's `run` with a byte slice and a vector.

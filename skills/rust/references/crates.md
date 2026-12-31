@@ -1,54 +1,55 @@
 # Choosing a crate
 
-Start with the workspace's existing choice. The names below are defaults for a missing capability. Add only what the task needs.
-
-1. Inspect `cargo metadata --format-version 1 --no-deps` for members, features and targets. Check `[workspace.dependencies]` and the member's own manifest. A transitive dependency still needs a direct declaration to use its API.
-2. Use `cargo tree -i CRATE` to find consumers, `cargo tree -e features -i CRATE` for feature origins, and `cargo tree -d` to diagnose duplicate versions. Qualify ambiguous names with `CRATE@VERSION`.
-3. Look up the resolved version with `cargo doc -p CRATE --no-deps` or the matching version on docs.rs. For a new dependency check `cargo info CRATE` for features, MSRV and license. Check support for the target, native build tools, `no_std` and the project's dependency policy as applicable.
-4. Preview with `cargo add -p PACKAGE serde --features derive --dry-run`. Use `workspace = true` where the root already declares the dependency. Put test helpers under `[dev-dependencies]`. Inspect the manifest and lockfile diff for unrelated upgrades.
-5. Verify the resulting [features](https://doc.rust-lang.org/cargo/reference/features.html) in the actual consumer. Another dependency can re-enable defaults. Cargo features select code and do not restrict filesystem, network or process access.
+Reuse workspace choices. [Add a dependency](#add-a-dependency) only for a missing capability.
 
 ## Common Rust APIs
 
-| Need | Choose | Watch for |
+| Need | Use | Check |
 |---|---|---|
-| Typed errors | An enum and [`thiserror`](https://docs.rs/thiserror/) for `Error`, `Display` and conversions | Use `#[from]` for an unambiguous source. For two operations with the same source type, use `map_err` with distinct variants and `#[source]` |
-| Application diagnostics | [`anyhow::Context`](https://docs.rs/anyhow/) for context at a CLI or job boundary | Keep errors typed where a caller must recover. Attach paths and operation names without logging secrets |
-| Dependency injection and tests | A value for fixed time, `FnMut` for one operation, `Read` / `Write` for streams, a small trait for a protocol | Pass `&[u8]` and `Vec<u8>` to tests. Use `Cursor` if seeking. Use [`tempfile`](https://docs.rs/tempfile/) for real filesystem behavior and [`cap-std`](https://docs.rs/cap-std/) for directory-relative authority |
-| Rollback on failure | A resource's own guard or [`scopeguard`](https://docs.rs/scopeguard/) for a local rollback action | Arm the guard before the first fallible operation and disarm after success. A panic-only guard misses ordinary `Err` returns |
-| Inline storage | [`smallvec`, `arrayvec` and `compact_str`](data-structures.md#sequences-and-text) | Check the common and worst cases. Inline elements increase the size of every owner |
-| Arenas, handles and packed flags | [`bumpalo`, `slotmap` and `bitvec`](data-structures.md#ids-maps-and-lifetimes) | Check destruction, index validity and representation requirements |
-| Insertion-ordered maps and sets | [`indexmap::IndexMap`](https://docs.rs/indexmap/latest/indexmap/map/struct.IndexMap.html) or `IndexSet` | Choose `shift_remove` to retain order or `swap_remove` when moving the last entry is acceptable. Sorted keys use `BTreeMap` |
-| Byte buffers and search | [`bytes` and `memchr`](data-structures.md#bytes-buffers-and-search) | Check how long the backing buffer stays alive and reuse repeated search setup |
-| Profile-guided substitutions | [`rustc-hash`](data-structures.md#ids-maps-and-lifetimes) for trusted keys, [`parking_lot`](data-structures.md#parallel-work-and-synchronization) for synchronous locks | Check collision exposure and panic recovery. Compare with the standard implementation under the actual workload |
-| JSON derives | [`serde` with `derive`](https://serde.rs/derive.html) and [`serde_json`](https://docs.rs/serde_json/) | Use `from_slice` and `to_writer` for typed data. Use `#[serde(try_from = "…")]` or convert a wire struct to validate invariants. [Worked example](../examples/scores.md) |
-| CLI derives | [`clap` with `derive`](https://docs.rs/clap/latest/clap/_derive/_tutorial/index.html), `Parser`, `Subcommand` | Parse paths as `PathBuf`. Test `try_parse_from` with the program name at index zero and include invalid arguments |
-| Dates and timestamps | [`time`](https://docs.rs/time/) for calendar types and RFC 3339 with `parsing` or `formatting` as needed | An offset alone cannot encode a region's daylight saving rules. Use the project's zone database for civil scheduling |
-| Logs and secrets | [`tracing`](https://docs.rs/tracing/) for events and spans, `tracing-subscriber` at the application root, [`secrecy`](https://docs.rs/secrecy/) for sensitive values | Select fields explicitly. Skip sensitive arguments in instrumentation. Review error messages and serialization separately |
-| Testing and verification | [`proptest`](https://docs.rs/proptest/) for generated inputs, Tokio test time for timers, Loom for thread interleavings, Stateright for state machines, `cargo-fuzz` for input exploration | Choose by [risk](testing.md#pick-a-technique-by-the-risk). Keep the fuzz target separate and model checkers in dev-dependencies |
+| Typed errors | Enum + [`thiserror`](https://docs.rs/thiserror/) for `Error`, `Display` and conversions | `#[from]` for one source. Same source type for two operations → separate variants, `map_err` and `#[source]` |
+| CLI or job diagnostics | [`anyhow::Context`](https://docs.rs/anyhow/) | Include paths and operations, omit secrets. Keep recoverable errors typed |
+| Replaceable dependencies | Value for fixed time, `FnMut` for one operation, `Read` / `Write` for streams, small trait for a protocol | Test with `&[u8]`, `Vec<u8>`, `Cursor` for seeking, [`tempfile`](https://docs.rs/tempfile/) for real files. [`cap-std`](https://docs.rs/cap-std/) for directory-relative authority |
+| Rollback | Resource guard or [`scopeguard`](https://docs.rs/scopeguard/) | Arm before the first fallible operation, disarm on success. Panic-only guards miss `Err` |
+| Inline storage | [`smallvec`, `arrayvec`, `compact_str`](data-structures.md#sequences-and-text) | Common and worst lengths, size per owner |
+| Arenas, handles, packed flags | [`bumpalo`, `slotmap`, `bitvec`](data-structures.md#ids-maps-and-lifetimes) | Destructors, stale indices, bit order |
+| Insertion order | [`indexmap::IndexMap`](https://docs.rs/indexmap/latest/indexmap/map/struct.IndexMap.html), `IndexSet` | `shift_remove` keeps order. `swap_remove` moves the last entry. Sorted keys → `BTreeMap` |
+| Buffers and search | [`bytes`, `memchr`](data-structures.md#bytes-buffers-and-search) | Backing buffer lifetime, repeated search setup |
+| Measured bottlenecks | [`rustc-hash`](data-structures.md#ids-maps-and-lifetimes) for trusted keys, [`parking_lot`](data-structures.md#parallel-work-and-synchronization) for synchronous locks | Compare with `std`. Check collision exposure and panic recovery |
+| JSON | [`serde` + `derive`](https://serde.rs/derive.html), [`serde_json`](https://docs.rs/serde_json/) | `from_slice`, `to_writer`. Validate with `#[serde(try_from = "…")]` or convert a wire struct. [Parse scores](../examples/scores.md) |
+| CLI | [`clap` + `derive`](https://docs.rs/clap/latest/clap/_derive/_tutorial/index.html), `Parser`, `Subcommand` | `PathBuf` for paths. Test `try_parse_from` with program name at index zero. Include invalid arguments |
+| Dates, RFC 3339 | [`time`](https://docs.rs/time/) + `parsing` or `formatting` | Offsets lack daylight saving rules. Use the project's zone database for civil scheduling |
+| Logs and secrets | [`tracing`](https://docs.rs/tracing/) events and spans, `tracing-subscriber` at startup, [`secrecy`](https://docs.rs/secrecy/) | Select fields explicitly. Skip sensitive arguments. Review errors and serialization separately |
+| [Testing](testing.md#pick-a-technique-by-the-risk) | [`proptest`](https://docs.rs/proptest/) for inputs, Tokio time for timers, Loom for interleavings, Stateright for state machines, `cargo-fuzz` for exploration | Separate fuzz target. Model checkers in dev-dependencies |
 
 ## Tasks and cancellation
 
-Use the existing executor. For a new async application start with [Tokio's feature list](https://docs.rs/tokio/#feature-flags). Enable `rt` and `macros` for `#[tokio::main(flavor = "current_thread")]` or `rt-multi-thread` and `macros` for the default multi-threaded `#[tokio::main]`. Add `net`, `io-util`, `time` and `sync` as needed. Keep `test-util` in dev-dependencies. Libraries should expose async functions and let the caller own the runtime.
+Reuse the executor. Libraries expose async functions. The caller owns the runtime.
 
-For a large request stream, use [`StreamExt::buffer_unordered(n)`](https://docs.rs/futures/latest/futures/stream/trait.StreamExt.html#method.buffer_unordered) on a stream of request futures when completion order is acceptable. Use `buffered(n)` when results must follow input order. Choose a positive limit from the connection pool, upstream limits and memory per request. Apply it before spawning or allocating work for the entire input.
-
-- **Borrowed parallel work** fits [`std::thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html). For CPU-heavy collection operations use `rayon` parallel iterators. Bound concurrency and avoid blocking executor threads.
-- **A fixed set of futures** can use `tokio::join!` to wait for every result. `try_join!` returns on error and drops remaining owned futures. If those futures are spawned task handles, dropping them detaches the tasks.
-- **First completion** with [`tokio::select!`](https://docs.rs/tokio/latest/tokio/macro.select.html) requires checking each losing operation's cancellation safety. Dropping a partially completed write can leave a prefix on the wire. Keep progress outside the dropped future when retrying.
-- **First success** across many futures can use [`futures::stream::FuturesUnordered`](https://docs.rs/futures/latest/futures/stream/struct.FuturesUnordered.html). Continue past individual errors until success or exhaustion. Decide what to report for empty input and for all failures. Dropping the remaining owned futures is appropriate only if cancellation is safe.
-- **Spawned tasks** need an owner. With [`JoinSet`](https://docs.rs/tokio/latest/tokio/task/struct.JoinSet.html), inspect both `JoinError` and the task's own result. For graceful shutdown, signal [`CancellationToken`](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html) and drain `join_next()`. If aborting is acceptable, `abort_all()` still needs a drain to observe completion. Already running [`spawn_blocking`](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) work needs its own stop condition.
-- **Deadlines** can wrap an owned operation in `tokio::time::timeout`. It cannot preempt code that never yields. Use `#[tokio::test(start_paused = true)]` and the `test-util` feature for [deterministic timer tests](../examples/deadline.md).
-
-For a long-lived worker, use a bounded channel and decide what happens to submissions at capacity and during shutdown. The [queue and shutdown example](../examples/shutdown.md) keeps one write in flight, rejects excess input and finishes accepted work before returning the first error.
+- **[Tokio features](https://docs.rs/tokio/#feature-flags)** — `macros` + `rt` for `#[tokio::main(flavor = "current_thread")]`, `macros` + `rt-multi-thread` for `#[tokio::main]`. Add `net`, `io-util`, `time`, `sync` as needed. Keep `test-util` in dev-dependencies.
+- **Request streams** — [`StreamExt::buffer_unordered(n)`](https://docs.rs/futures/latest/futures/stream/trait.StreamExt.html#method.buffer_unordered) for completion order, `buffered(n)` for input order. [Limit work](../examples/bounded-work.md) before spawning or allocating. Pick positive `n` from pool size, upstream limits and memory per request.
+- **Borrowed work** — [`std::thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html). Rayon for CPU-heavy collections. Bound concurrency. Keep executor threads free.
+- **Fixed set** — `tokio::join!` waits for all. `try_join!` returns on error and drops pending owned futures. Dropping a task handle detaches the task.
+- **First completion** — [`tokio::select!`](https://docs.rs/tokio/latest/tokio/macro.select.html). Check cancellation safety of losing branches. A cancelled write can leave a prefix on the wire. Track progress outside the future for retries.
+- **First success** — Poll [`futures::stream::FuturesUnordered`](https://docs.rs/futures/latest/futures/stream/struct.FuturesUnordered.html) past errors until success or exhaustion. Define empty and all-failed results. Drop pending owned futures only if cancellation is safe.
+- **Spawned tasks** — Check [`JoinSet`](https://docs.rs/tokio/latest/tokio/task/struct.JoinSet.html) results for both `JoinError` and task errors. Signal [`CancellationToken`](https://docs.rs/tokio-util/latest/tokio_util/sync/struct.CancellationToken.html), then drain `join_next()`. Drain even after `abort_all()`. Running [`spawn_blocking`](https://docs.rs/tokio/latest/tokio/task/fn.spawn_blocking.html) tasks need their own stop condition.
+- **Deadlines** — `tokio::time::timeout` on an owned operation. Code that never yields can overrun. [Test timers](../examples/deadline.md) with `#[tokio::test(start_paused = true)]` and `test-util`.
+- **Workers** — Bound the channel. Define overload and shutdown. The [queue example](../examples/shutdown.md) keeps one write in flight, rejects excess input and drains accepted work before returning the first error.
 
 ## Other packages
 
-| Task | Starting point |
+| Need | Use |
 |---|---|
-| CSV, TOML, URLs, regular expressions | `csv`, `toml`, `url`, `regex`. Use a format parser for quoting and escaping |
-| Hex, Base64, gzip, Zstandard | `hex`, `base64`, `flate2`, `zstd`. Specify the alphabet, padding or framing required by the protocol |
-| HTTP and TLS | `reqwest` for clients, `axum` for Tokio servers, `tower` for middleware. Check the selected TLS backend, roots and [rustls provider](https://docs.rs/rustls/latest/rustls/) against deployment requirements |
-| SQL | `rusqlite` for synchronous SQLite, `sqlx` for async SQL. Select the actual database and runtime features and bind query parameters |
-| Cache and single-flight | [`moka`](https://docs.rs/moka/latest/moka/sync/struct.Cache.html) for a bounded cache with per-key initialization. Decide whether completed results should stay cached before using it for duplicate requests |
-| CLI integration and performance | `assert_cmd` for process behavior, [`allocation-counter`, `dhat` and `criterion`](allocation-testing.md) for allocation checks, heap profiles and timing. Isolate allocator instrumentation from timing runs |
+| CSV, TOML, URLs, patterns | `csv`, `toml`, `url`, `regex`. Leave quoting and escaping to the format parser |
+| Hex, Base64, gzip, Zstandard | `hex`, `base64`, `flate2`, `zstd`. Specify alphabet, padding and framing |
+| HTTP and TLS | `reqwest` client, `axum` Tokio server, `tower` middleware. Check deployed TLS backend, roots and [rustls provider](https://docs.rs/rustls/latest/rustls/) |
+| SQL | `rusqlite` for synchronous SQLite, `sqlx` for async SQL. Select database and runtime features. Bind parameters |
+| Cache and single-flight | [`moka`](https://docs.rs/moka/latest/moka/sync/struct.Cache.html) for bounded storage with per-key initialization. Check whether completed results should stay cached |
+| CLI tests and performance | `assert_cmd` for processes. [`allocation-counter`, `dhat`, `criterion`](allocation-testing.md) for allocation tests, heap profiles and timings |
+
+## Add a dependency
+
+1. Check `[workspace.dependencies]` and the member manifest. `cargo metadata --format-version 1 --no-deps` lists members, features and targets. Declare direct API use even for transitive crates.
+2. `cargo tree -i CRATE` for consumers, `cargo tree -e features -i CRATE` for feature origins, `cargo tree -d` for duplicates. Disambiguate with `CRATE@VERSION`.
+3. Read `cargo doc -p CRATE --no-deps` or the resolved version on docs.rs. Check `cargo info CRATE` for features, MSRV and license. Verify target support, native tools, `no_std` and project policy as applicable.
+4. Preview with `cargo add -p PACKAGE serde --features derive --dry-run`. Inherit root dependencies with `workspace = true`. Put test helpers in `[dev-dependencies]`. Review manifest and lockfile changes for unrelated upgrades.
+5. Check [features](https://doc.rust-lang.org/cargo/reference/features.html) in the consumer. Other dependencies can re-enable defaults. Features select code. They impose no filesystem, network or process restrictions.

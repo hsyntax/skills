@@ -1,6 +1,6 @@
 # Replay message loss, duplication and reordering
 
-An inbox should queue each request ID once, in order of first delivery. The sender submits 10 then 20. The network duplicates 10 and drops its first acknowledgement **after** the inbox accepts it. If another acknowledgement arrives before the timeout, the sender can skip the retry.
+Queue each ID once, in order of first delivery. Send 10 then 20. Duplicate 10 and drop its first reply **after** acceptance. A second reply before timeout prevents a retry.
 
 ```sh
 cargo new --lib delivery
@@ -8,7 +8,9 @@ cd delivery
 cargo add --dev rand_chacha@0.9
 ```
 
-Replace `src/lib.rs`. The test drives the same `Inbox::submit` that a transport adapter would call. A separate list of first arrivals checks the public result after every event. The three plan values give the arrival ticks of 10, 20 and the extra copy of 10. The clock jumps to the earliest queued tick. Ties follow insertion order, so a timeout already queued for tick 6 wins a tie with a later scheduled reply.
+Replace `src/lib.rs`. Call the same `Inbox::submit` as the transport. Check the result against a list of first arrivals after each event.
+
+The plan gives arrival ticks for 10, 20 and the copy of 10. Jump to the next tick. Break ties by insertion order. The timeout queued first at tick 6 beats a reply scheduled later for that tick.
 
 ```rust
 use std::collections::BTreeSet;
@@ -141,10 +143,10 @@ mod tests {
 }
 ```
 
-Run `cargo test`. The fixed trace shows request 20 arriving first, a lost reply, a retry and an extra copy arriving after success. Drain the queue even when the sender has received both replies. Otherwise a late duplicate can escape the assertions.
+Run `cargo test`. Expect 20 first, then a lost reply for 10, a retry and a late copy. Drain the queue after both replies to catch late duplicates.
 
-The sweep checks 32 seeds, repeats each plan from fresh state and requires runs both with and without a retry. For a failure, keep the printed seed, plan and trace. Reduce the plan to a literal case like `run([3, 1, 9])` and assert the expected events so replay survives a generator change. Run the fixed case with `cargo test tests::lost_reply_and_late_duplicate -- --exact`.
+Replay each of 32 seeds from fresh state. Require both retry and no-retry cases. Save a failing seed, plan and trace. Reduce the plan to literals like `run([3, 1, 9])` and assert the events so generator changes preserve replay. Run `cargo test tests::lost_reply_and_late_duplicate -- --exact`.
 
-As a negative control in a scratch copy, push the job unconditionally in `submit`. The fixed case fails at tick 7 with jobs `[20, 10, 10]` instead of `[20, 10]`. Restore the guard and rerun both tests.
+In a scratch copy, push every job in `submit`. At tick 7, expect the fixed test to fail with `[20, 10, 10]` (expected `[20, 10]`). Restore the guard and rerun both tests.
 
-This model permits one timeout per ID and one lost reply. Five events start in flight and each schedules at most one successor. The test fails on a budget overrun of 12 events or 12 ticks. Its progress check assumes later replies arrive. It covers one in-memory inbox over a single lifetime. Test restart recovery and real transport behavior separately.
+**Bounds** — One inbox lifetime, one timeout per ID, one lost reply. Five initial events, at most one successor each. Fail past 12 events or tick 12. Progress assumes later replies arrive. Test restarts and real transport separately.

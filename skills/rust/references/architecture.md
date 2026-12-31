@@ -2,57 +2,59 @@
 
 ## Find the existing implementation
 
-Start with a real caller and trace the input to the code that owns the decision. Search for the domain term, its types, the invariant and existing tests. A parser may already live in a dependency or behind a feature. Inspect `std`, the workspace's dependencies and the [crate guide](crates.md) before adding a new implementation.
+Before writing a parser, trace a caller. Search for the input type, domain terms, invariant and tests. Check feature gates, `std`, workspace dependencies and the [crate guide](crates.md).
 
-- If the existing API fits, use it. If it lacks one operation, extend the owner and test the existing callers.
-- Compare contracts before reusing code. Check ordering, handling of malformed input, units, error recovery and allocation behavior. Two superficially similar functions can have different obligations.
-- Keep one implementation of each production rule. A deliberately simple independent calculation is useful in tests. Keep it private to the tests and explain how it differs from the production algorithm.
+- **Reuse** — Compare ordering, malformed input, units, recovery and allocations. Use the existing API when the contracts agree.
+- **Extend** — Add a missing operation where the rule lives. Test existing callers. Keep one production implementation.
+- **Test** — A simple independent calculation can check the production algorithm. Keep it private to tests and say how it differs.
 
 ## Keep I/O at the edges
 
-Let the executable or request handler build the runtime, read configuration, open files and connections, and map the result to a response or exit status. For a long-lived service, initialize pools and clients once. Pass the necessary inputs to the code that makes decisions.
+The [scores program](../examples/scores.md) reads JSON from stdin. Only `main` needs the terminal streams.
 
-For example, the [scores program](../examples/scores.md) has three responsibilities.
+| Function | Responsibility |
+|---|---|
+| `main` | Lock stdin and stdout, report errors, set exit status |
+| `run(input: impl Read, out: impl Write)` | Decode, rank, write and flush. Test with memory buffers and a [failing writer](../examples/failure-injection.md) |
+| `top_three(scores: &[Score])` | Return ranked rows or a typed error. Test with a slice |
 
-1. `main` owns stdin, stdout, error reporting and exit status.
-2. `run` decodes the input, calls the ranking function, writes the rows and flushes. It accepts any reader and writer, including in-memory buffers and a [failing writer](../examples/failure-injection.md).
-3. `top_three` takes a slice and returns rows or a typed error. Its tests need no filesystem, clock, runtime or environment.
+Read configuration, build the runtime and open connections at startup. Reuse clients and pools. Open files and map results to responses at the boundary.
 
-For workflows that alternate decisions and I/O, keep each transition explicit. A retry policy can decide whether to stop or how long to wait. Its driver calls the operation and timer. Keep the same driver in tests so delays, cleanup and attempt limits are exercised.
+For retries, let the policy choose a delay or stop. The driver calls the operation and timer. Run that same driver in tests to check delays, cleanup and attempt limits.
 
 ## Pick the smallest interface
 
-| Dependency | Production input | Test replacement |
-|---|---|---|
-| Config, environment, arguments | Parse once into typed values at startup | Construct the values directly, or set variables on a child process for a CLI test |
-| Time | Pass an instant for a single decision, a clock or sleep function for repeated waits | Fixed instants or virtual time. Keep all timers on the same clock |
-| Randomness | Pass the decision, a draw function or a generator for sampling and jitter | Scripted draws or a seeded generator. Keep security-sensitive randomness on the approved production source |
-| File or stream | `&Path` at the filesystem boundary, `Read`, `BufRead` or `Write` inside | Byte slices, `Cursor`, `Vec<u8>`, short writers, or a temporary directory for filesystem behavior |
-| Network or storage | A closure for a single operation or a narrow trait for a related protocol | A scripted sequence for failures, an in-memory implementation for state, and an integration test for the real adapter |
-| Background work | Parent owns the handle, cancellation signal and result | Explicit completion signals, a controlled executor or a small concurrency model |
+Pass a value first, a closure for one operation, a trait for a protocol (`begin`, `apply`, `commit`). Define it beside the consumer with errors the consumer can handle. Avoid a global registry or a context carrying every dependency.
 
-Prefer a value before introducing a trait. Use `FnMut` when the operation needs to advance a script. A trait earns its place when several operations share a contract, such as beginning, applying and committing a transaction. Keep it near the consumer and express errors the consumer can act on. Avoid a global service registry or one context carrying every dependency.
+| Dependency | Pass | Test with |
+|---|---|---|
+| Config, environment, arguments | Typed values parsed once | Values built directly, or environment variables on a child CLI process |
+| Time | One instant, or a clock / sleep function for repeated waits | Fixed instants or virtual time. Use one clock for all timers |
+| Randomness | A decision, draw function or generator for sampling and jitter | Scripted draws or a seeded generator. Keep security-sensitive draws on the approved production source |
+| File or stream | `&Path` at the filesystem boundary, `Read`, `BufRead` or `Write` inside | Byte slices, `Cursor`, `Vec<u8>`, short writers, a temporary directory for filesystem behavior |
+| Network or storage | A closure or a narrow trait | `FnMut` to advance a failure script, memory for state, integration tests for the real adapter |
+| Background work | Parent owns the handle, cancellation signal and result | Completion signals, a controlled executor or a small concurrency model |
 
 ## Choose the API from the call site
 
-Sketch one real caller and one test before changing the signature. Identify who owns each value, how long the result lives, and which choices the caller should be free to change.
+Sketch one caller and one test. Who owns the value? How long must the result live?
 
-| Caller's need | Design decision |
+| Need | Write |
 |---|---|
-| Read data for the duration of a call | Accept a slice or a view. Let callers keep their `String`, `Vec`, array or inline storage. Accept `&mut [T]` for in-place changes and `&mut Vec<T>` only when the operation needs vector operations such as resizing |
-| Keep part of the input | Return a view tied only to the data it references. For `fn lookup<'a>(index: &'a Index, key: &str) -> Option<&'a Entry>` a temporary key can expire immediately. Avoid one lifetime spanning the key, index and unrelated configuration |
-| Reuse storage across calls | Accept a caller-owned buffer or writer. State whether the operation clears, appends or overwrites, what remains on error and whether retained views block the next call. The [reader](../examples/streaming.md) borrows only the output buffer |
-| Transfer a value into storage | Accept the owner by value and move it in. For a convenience parameter like `impl Into<PathBuf>`, convert once at the public edge. Use `TryFrom` when validation can fail and expose a useful error |
-| Inject one operation | Use `FnOnce` when the consumer invokes it at most once, `FnMut` for repeated calls that update state, or `Fn` for repeated calls through a shared reference. Add `Send`, `Sync` and `'static` only where the execution model requires each bound |
-| Use a known implementation in a hot loop | A generic parameter or argument-position `impl Trait` allows static dispatch. Keep the generic layer small when many types instantiate it. Return-position `impl Trait` can hide a single concrete iterator type |
-| Select a backend at runtime | Match an enum for a closed set. For open-ended implementations, use a dyn-compatible trait with `&dyn Trait` for a borrowed object or `Box<dyn Trait>` for ownership. Consider dispatch once per batch. Shared ownership is a separate decision |
+| Read or edit in place | `&[T]` for a view of a vector, array or inline storage. `&mut [T]` to edit. Reserve `&mut Vec<T>` for vector operations such as resizing |
+| Borrow from an index | `fn lookup<'a>(index: &'a Index, key: &str) -> Option<&'a Entry>` lets the key expire immediately. Tie the result only to its owner |
+| Reuse storage | Take a buffer or writer. Specify clear, append or overwrite, what remains on error and which views block reuse. The [reader](../examples/streaming.md) borrows only the output buffer for its result |
+| Take ownership | Move the value into storage. Convert `impl Into<PathBuf>` once at the public edge. For fallible validation use `TryFrom` with a useful error |
+| Call an operation | `FnOnce` at most once, `FnMut` repeatedly with mutable state, `Fn` through a shared reference. Require `Send`, `Sync` or `'static` only where needed |
+| Known type in a hot loop | A generic parameter or argument-position `impl Trait` allows static dispatch. Keep heavily instantiated generic code small. Return-position `impl Trait` can hide one concrete iterator type |
+| Runtime choice | Match an enum for a closed set. For an open set use a dyn-compatible trait, borrowed as `&dyn Trait` or owned as `Box<dyn Trait>`. Consider dispatch once per batch. Decide sharing separately |
 
-Keep constructors responsible for invariants. Expose operations and views before public fields. Check that a public signature does not accidentally commit downstream users to a storage crate, runtime or internal error type. When changing a public API, compile a small consumer that exercises the intended borrow scopes, conversions and error handling.
+Enforce invariants in constructors. Prefer operations and views to public fields. Check for accidental dependencies on storage crates, runtimes or internal errors in public signatures. Compile a small downstream caller to test borrow scopes, conversions and error handling.
 
 ## Define the failure contract
 
-For each external operation, state what can become visible before an error, what can be retried, and who cleans up. Make the owner responsible for joining tasks and closing resources on all exits. Use an explicit fallible completion method when the caller must observe an error. A destructor cannot return a failure.
+What can the caller see on error? What can it retry? The owner joins tasks and closes resources on every exit. Use a fallible completion method for errors the caller must see. `Drop` cannot return them.
 
-Test important adapter contracts on both the replacement and the real adapter. For example, a store that promises insert-if-absent should reject a second insert and retain the first value in both implementations. Exercise real transaction isolation, platform paths and network framing in dedicated integration tests. A fake can omit those behaviors without revealing it.
+For insert-if-absent, reject a second insert and keep the first value. Run a [shared contract test](../examples/store-contract.md) against memory and the persistent adapter. Test real transaction isolation, platform paths and network framing separately.
 
-Use a [shared contract test](../examples/store-contract.md) to run the same assertions against memory and a persistent adapter. For durable writes, define the [publication and recovery protocol](durability.md) before adding retries. Include failures between writes and after commit but before acknowledgement.
+Before retrying durable writes, define [publication and recovery](durability.md). Inject failures between writes and after commit before acknowledgement.

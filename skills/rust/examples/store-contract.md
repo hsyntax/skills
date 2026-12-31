@@ -1,8 +1,8 @@
 # Run one queue contract against memory and SQLite
 
-Submitting an ID and job accepts a new request once. Repeating the request returns the same acceptance. Reusing the ID for a different job is a conflict. Two IDs can carry the same job. Pending work is listed by ID.
+Enqueue each ID once. Same ID and job → `Accepted` again. Same ID, different job → `Conflict`. Allow multiple IDs for one job. List pending jobs by ID.
 
-Use a real temporary database file so a second connection can recover the first connection's state. The bundled SQLite build needs a C compiler.
+Use a temporary database file to reopen from another connection. Bundled SQLite needs a C compiler.
 
 ```sh
 cargo new --lib queue
@@ -11,7 +11,7 @@ cargo add --dev rusqlite@0.44 --features bundled
 cargo add --dev tempfile@3
 ```
 
-Replace `src/lib.rs` with this test fixture. In an existing project, use the actual adapter in the contract test. Here the SQL transaction records both the receipt and the pending job. The receipt outlives the job so a late retry cannot enqueue it again.
+Replace `src/lib.rs`. Write the receipt and pending job in one transaction. Keep the receipt after completion to prevent requeueing on retry. In a project, test the real adapter.
 
 ```rust
 #[cfg(test)]
@@ -161,9 +161,11 @@ mod tests {
 }
 ```
 
-Run `cargo test`. The same `contract` function checks both implementations. The two SQLite-only tests exercise guarantees the in-memory replacement cannot establish.
+Run `cargo test`. Apply `contract` to both implementations. Check rollback and reopen on SQLite.
 
-- **Failure before commit.** A connection-local [trigger](https://www.sqlite.org/lang_createtrigger.html) aborts the second insert. The error leaves the transaction scope and rolls back the first insert. Reopening removes the temporary trigger. Retrying must actually enqueue the job. To check sensitivity in a scratch copy, replace `let tx = self.transaction()?;` with `let tx = &*self;` and remove `tx.commit()?;`. The receipt survives on its own and the final pending list is empty. Restore the transaction.
-- **Failure after commit.** Discard the reply, reopen, then remove the pending row to simulate completed work. Retrying the original request must succeed without recreating the job. A conflicting payload must still fail.
+- **Before commit** — A connection-local [trigger](https://www.sqlite.org/lang_createtrigger.html) aborts the second insert. Leaving the transaction rolls back the first. Reopen to drop the trigger. A retry must enqueue the job.
+- **After commit** — Discard the reply, reopen and remove the completed job. Retry the same request. Expect success and an empty queue. A different job for that ID must still fail.
 
-This tests a clean reopen and duplicate submission. It does not simulate power loss or ensure that an external worker delivers exactly once. See [recovery tests](../references/durability.md#test-recovery-at-the-boundary) for stronger failure models.
+In a scratch copy, replace `let tx = self.transaction()?;` with `let tx = &*self;` and remove `tx.commit()?;`. The receipt survives alone. Expect the rollback test to fail on an empty pending list. Restore the transaction.
+
+A clean reopen tests duplicate handling. Power loss and exactly-once external delivery need separate [recovery tests](../references/durability.md#test-recovery-at-the-boundary).

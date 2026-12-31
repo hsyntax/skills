@@ -1,6 +1,6 @@
 # Count records in a file
 
-Start in the [frames library](streaming.md). Add a binary to the same package. The library owns decoding. The binary owns the path, size policy, buffering and exit status.
+Add a binary to the [frames library](streaming.md). Keep decoding in the library. Set the path, size limit, buffering and exit status in the CLI.
 
 ```sh
 cargo add clap@4 --features derive
@@ -8,7 +8,7 @@ cargo add --dev tempfile@3
 mkdir -p tests
 ```
 
-Create `src/main.rs`. Keep the path in its native representation until displaying a diagnostic. Print a count only after the entire file passed validation.
+Create `src/main.rs`. Keep native paths until display. Print the count only after validating the whole file.
 
 ```rust
 use clap::Parser;
@@ -53,7 +53,7 @@ fn main() -> ExitCode {
 }
 ```
 
-Create `tests/cli.rs`. Exercise the built binary with a real path, including a space. Keep arguments separate and assert on stdout, stderr and status independently.
+Create `tests/cli.rs`. Run the binary on a path containing a space. Pass arguments separately. Check stdout, stderr and status independently.
 
 ```rust
 use std::process::Command;
@@ -90,4 +90,4 @@ fn missing_path_is_a_usage_error() {
 }
 ```
 
-Run `cargo test` for both layers or `cargo test --test cli` for the process boundary. Try `cargo run -- --help`. For complex option combinations, add faster parser tests with `Args::try_parse_from` before starting a child process.
+Run `cargo test` for both layers or `cargo test --test cli` for the binary. Try `cargo run -- --help`. Test complex options with `Args::try_parse_from` before spawning a process.

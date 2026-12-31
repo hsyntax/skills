@@ -1,6 +1,6 @@
 # Bound concurrent operations before starting them
 
-Process a lazy sequence with at most N operations active. Return the first observed error and drop unfinished work. This contract suits independent, cancellation-safe reads. A write that can commit before cancellation needs a reconciliation policy.
+Start at most N operations from a lazy input. On the first observed error, drop unfinished work. Use this for independent, cancellation-safe reads. Reconcile writes that might already have committed.
 
 ```sh
 cargo new --lib batch
@@ -9,7 +9,7 @@ cargo add futures-util@0.3
 cargo add --dev tokio@1 --features macros,rt,sync
 ```
 
-Replace `src/lib.rs`. Accept a positive limit because `try_for_each_concurrent` treats zero as unlimited. The parent polls the futures directly. They may borrow local data and no task handles are detached.
+Replace `src/lib.rs`. Use `NonZeroUsize` because `try_for_each_concurrent` treats zero as unlimited. The parent polls each future directly. Futures can borrow local data. No task detaches.
 
 ```rust
 use futures_util::{TryStreamExt, stream};
@@ -80,6 +80,6 @@ mod tests {
 }
 ```
 
-Run `cargo test`. The first test holds two operations pending, releases one slot and then fails another operation. Checking the last sender detects a receiver left alive after the error. No elapsed-time threshold is involved.
+Run `cargo test`. Hold two operations open. Release one and check that the third starts. Fail the second. The last sender must see its receiver close. No timing assumptions.
 
-This limit applies per call. For several producers sharing a connection budget, also coordinate admission across calls with a shared pool or semaphore. Bound queued input and stored results separately. See [task ownership](../references/crates.md#tasks-and-cancellation) for ordered streams and spawned tasks.
+The limit applies per call. Share a pool or semaphore across producers that share a connection budget. Bound queued input and retained results separately. For ordered streams and spawned tasks, see [task ownership](../references/crates.md#tasks-and-cancellation).

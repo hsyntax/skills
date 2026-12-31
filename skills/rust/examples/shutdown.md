@@ -1,6 +1,9 @@
 # Close admission and drain accepted writes
 
-A service saves independent IDs one at a time. Set a positive queue capacity from the permitted backlog. At capacity N, the worker owns at most N waiting IDs and one active write. Have producers call `try_send` directly. On `Full(id)`, return overload or retry within a caller budget. On `Closed(id)`, stop submitting. Spawning a waiting task per request moves the backlog outside the queue.
+Queue at most N waiting IDs plus one active write. Choose N > 0 from the backlog budget. Call `try_send` directly. Spawning a waiter per request defeats the bound.
+
+- `Full(id)` → report overload or retry within the caller's budget.
+- `Closed(id)` → stop submitting.
 
 ```sh
 cargo new --lib outbox
@@ -9,7 +12,7 @@ cargo add tokio@1 --features macros,rt,sync
 cargo add --dev tokio@1 --features time,test-util
 ```
 
-Replace `src/lib.rs`. Sending or dropping the shutdown signal requests cancellation. Admission ends when the worker closes the receiver. A send that succeeds before closure still counts. Prioritize shutdown when both branches are ready. If shutdown arrives during a write, close admission immediately and await the **same pinned future** to completion.
+Replace `src/lib.rs`. Send or drop the shutdown signal to request a stop. Prefer shutdown when both branches are ready. Close the receiver immediately, finish the **same pinned future** and drain every send accepted before closure.
 
 ```rust
 use tokio::sync::{mpsc, oneshot};
@@ -132,8 +135,8 @@ mod tests {
 }
 ```
 
-Run `cargo test`. A gate holds the first write while a second fills the queue. The test observes overload, requests shutdown and waits for the sender to see closure before releasing the gate. It checks both the task join and the worker result, the order of completed writes and the release of channel handles. The [paused clock](deadline.md) turns stalls into deterministic failures. Channels establish the event order.
+Run `cargo test`. Hold the first write, fill the queue and check overload. Request shutdown. Wait until the sender sees closure before releasing the write. Check the join, worker result, write order and handle release. Channels order events. The [paused clock](deadline.md) catches stalls.
 
-To check sensitivity, replace `write.await` with `return outcome` in a scratch copy. The drain test must fail. Restore the original branch and rerun.
+In a scratch copy, replace `write.await` with `return outcome`. Expect the drain test to fail. Restore the branch and rerun.
 
-This policy assumes each write eventually finishes and later IDs remain valid after an error. In production, record failures per ID if callers need individual outcomes. For a shutdown deadline, define how to reconcile unfinished writes before aborting. Keep the task handle, await termination and inspect the result. If producers use channel permits, require them to send or release every outstanding permit so draining can finish.
+Each write must eventually finish. Later IDs must stay valid after an error. Record per-ID failures if callers need them. Send or release every outstanding permit so draining can finish. Before enforcing a shutdown deadline, decide how to reconcile unfinished writes. Keep the task handle, await termination and check the result after aborting.

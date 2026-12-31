@@ -2,33 +2,33 @@
 
 ## Required for behavioral changes
 
-- **Bug fix** — Find a caller. Run the regression on the old code and check why it fails. Keep it after the fix. If you can't reproduce the bug, say why and test the closest observable invariant.
-- **Coverage** — Test success, failure and the boundary between them. Check the value or error the caller sees. Assert which effects occurred and which must never occur. Isolate each failure so another check can't mask it.
-- **Location** — Private decisions in unit tests, public behavior in integration tests. For a CLI, check arguments, stdout, stderr and exit status on the executable. Use the smallest set that covers the change.
+- **Bug fix** — Trace a caller. Run the regression on the old code. Check why it fails. Keep it after the fix. If you can't reproduce the bug, say why and test the closest observable invariant.
+- **Coverage** — Check the caller's result, error and side effects on success, failure and at the boundary. Assert what stayed untouched. Isolate each failure. A length check can mask a bad checksum.
+- **Location** — Unit tests for private decisions, integration tests for public behavior. For a CLI, run the executable. Check arguments, stdout, stderr and exit status.
 - **Inner loop** — Run the focused test and affected callers. Check names and counts. Avoid shared mutable fixtures, process-wide changes and sleeps.
-- **Finish gate** — [Project checks](../SKILL.md#finish) on the final change. No retries to hide failures, weaker assertions or blind snapshot updates. If the contract changed, explain why and update its test.
+- **Finish gate** — Run the [project checks](../SKILL.md#finish). Never hide a failure with retries, weaker assertions or blind snapshot updates. If the contract changed, explain why and update its test.
 
 ## Pick a technique by the risk
 
-| What could go wrong? | Test to add | How to reproduce |
+| Risk | Test | Keep for replay |
 |---|---|---|
-| An optimization changes edge cases | [Property test](../examples/property-testing.md) with a simple independent result | Keep the minimized input, generator version and seed |
-| A common operation allocates, or its owner grows | [Allocation and layout checks](allocation-testing.md) plus a [Criterion comparison](../examples/inline-storage.md#timing-comparison) | Keep input lengths, capacity threshold, target, profile and saved benchmark baseline |
-| A write or commit fails after visible progress | [Failure injection](../examples/failure-injection.md) with an explicit failure point | Keep the input, operation number and observed side effects |
-| Retries, deadlines or message order change the result | [Deterministic simulation](../examples/deterministic-simulation.md) with a controlled clock and script | Save the decisions and event trace with the seed |
-| Input shapes are hard to enumerate | [Fuzzing](../examples/fuzzing.md) of a small deterministic function | Minimize the saved input and replay it in a regular test |
-| A schedule violates shared state | [Loom](../examples/model-checking.md#one-ticket-two-threads) on a small instrumented operation | Rerun the same model with identical bounds |
-| A protocol violates an invariant across transitions | [Stateright](../examples/model-checking.md#two-jobs-and-repeated-deliveries) on a finite model | Preserve the counterexample action sequence and replay it against the implementation |
+| An optimization changes results | [Property test](../examples/property-testing.md) against a simple independent implementation | Minimized input, generator version and seed |
+| Heap traffic or a larger record | [Allocation and layout checks](allocation-testing.md), [Criterion](../examples/inline-storage.md#timing-comparison) | Input lengths, capacity, target, profile and baseline |
+| A write fails after partial progress | [Inject a failure](../examples/failure-injection.md) at a specific operation | Input, operation number and visible effects |
+| A retry races a deadline or a duplicate | [Simulate the event order](simulation.md#drive-the-real-policy-with-a-test-environment) | Seed, decisions and trace |
+| Too many input shapes to list | [Fuzz](../examples/fuzzing.md) a bounded, deterministic function | Minimized input in a regular test |
+| Two threads claim the same resource | [Loom](../examples/model-checking.md#one-ticket-two-threads) with instrumented synchronization | Model and search bounds |
+| A protocol breaks an invariant | [Stateright](../examples/model-checking.md#two-jobs-and-repeated-deliveries) on a finite model | Counterexample actions to replay through the real API |
 
 ## Make checks sensitive to the bug
 
-- **Properties** should express a rule that can be false. Compare with a reference, check preservation of ordering or totals, or verify a round trip plus known examples. An encoder and decoder can share the same error. Generate relevant values directly, especially empty inputs, duplicates and limits. Bound sizes and keep explicit examples for rare boundaries.
-- **Faults** should hit a specific operation. Exercise a failure before the first effect, after partial progress, or during completion as appropriate. Record attempts and resulting state. For retryable operations check the limit, backoff, cancellation and whether a repeated request duplicates a side effect.
-- **Fuzz targets** should be deterministic and bounded. Use a meaningful assertion, keep valid and boundary inputs in the corpus, and treat expected invalid input as a normal outcome. Keep minimized failures in fast tests. Use a time or iteration limit for CI.
-- **Simulation and models** need evidence the interesting state was reached. Assert the retry actually happened or that both clients could acquire the resource. State which events, schedules and bounds were explored. See [simulation and model checking](simulation.md).
+- **Properties** — Generate empty inputs, duplicates and limits directly. Bound sizes. Keep explicit cases for rare boundaries. Check ordering, totals or a round trip with known answers. An encoder and decoder can share a bug.
+- **Faults** — Fail before the first effect, after partial progress and at completion where applicable. Check attempts and final state. On retry, check the limit, backoff, cancellation and duplicate effects.
+- **Fuzzing** — Seed the corpus with valid and boundary inputs. Accept expected errors. Assert a property on success. Set a time or iteration limit in CI.
+- **Simulation** — Assert the retry ran or each client could acquire the resource. Record [which events and schedules the model covers](simulation.md#check-a-model-against-reality).
 
-When the test's sensitivity is unclear, try a small deliberate mistake in an isolated scratch copy. Confirm the intended assertion fails. Restore the correct code and rerun. Keep the counterexample and the explanation, never the deliberate defect.
+Unsure a check works? Break one operation in a scratch copy. Verify the intended assertion fails. Restore the code and rerun. Keep the counterexample and explain the failure.
 
 ## Keep the loop fast
 
-Run small deterministic regressions on every relevant change. Place expensive searches and larger sweeps in the project's extended test jobs. Keep reproducible failures in the fast suite even when found by a long campaign. Report the exact commands, scope, skipped configurations and any remaining failures.
+Run small deterministic regressions on each relevant change. Put larger searches in extended jobs. Move minimized failures into the fast suite. Report commands, scope, skipped configurations and failures.

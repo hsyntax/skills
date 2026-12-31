@@ -1,6 +1,6 @@
 # Explore interleavings and message deliveries
 
-These tests answer different questions. [Loom](https://docs.rs/loom/) explores executions of instrumented Rust code. [Stateright](https://docs.rs/stateright/latest/stateright/trait.Model.html) explores the states and transitions you describe.
+Use [Loom](https://docs.rs/loom/) to check two threads claiming a ticket in instrumented Rust. Use [Stateright](https://docs.rs/stateright/latest/stateright/trait.Model.html) to check repeated deliveries in a state model.
 
 ```sh
 cargo new --lib claims
@@ -10,7 +10,7 @@ cargo add --dev loom@0.7 stateright@0.31
 
 ## One ticket, two threads
 
-Replace `src/lib.rs` with this example. The test build uses Loom's atomic in the actual claim function. All uses of that test atomic must run inside `loom::model`. A larger project can put the substitutions behind a dedicated test configuration so ordinary tests still use the standard primitives.
+Replace `src/lib.rs`. Test the real `claim` with Loom's atomic. Use it only inside `loom::model`. In larger projects, isolate the substitution behind a test configuration so ordinary tests keep the standard atomic.
 
 ```rust
 #[cfg(test)]
@@ -44,11 +44,11 @@ mod interleavings {
 }
 ```
 
-Run `cargo test interleavings::exactly_one_winner -- --exact`. As a negative control in a scratch copy, split the atomic swap into a load followed by a store and return the negated old value. Both threads can then read `false` before either stores. Verify the assertion fails and restore the swap. Rerun the same small model to reproduce the failing schedule.
+Run `cargo test interleavings::exactly_one_winner -- --exact`. In a scratch copy, split the swap into a load and store. Return the negated old value. Both threads can read `false` before either stores. Expect two winners. Rerun to reproduce the failure, then restore the swap.
 
 ## Two jobs and repeated deliveries
 
-Append this module to the same file. Each of three deliveries can carry either job ID, so duplicates and out-of-order deliveries are possible. A job earns exactly one credit regardless of how often it arrives.
+Append this module to `src/lib.rs`. Deliver either ID at each step, in any order. Each job earns one credit even on repeated delivery.
 
 ```rust
 #[cfg(test)]
@@ -107,6 +107,6 @@ mod deliveries {
 }
 ```
 
-Run `cargo test deliveries::credits_are_idempotent -- --exact`. The `sometimes` property catches an exploration that never reaches both jobs and a duplicate. The `always` property checks every visited state. In a scratch copy, move the credit increment above the guard. Expect a counterexample with a repeated ID. Restore the guard and run `cargo test`.
+Run `cargo test deliveries::credits_are_idempotent -- --exact`. `sometimes` requires a state with both jobs and a duplicate. `always` checks every visited state. In a scratch copy, increment credits before the guard. Expect a repeated ID to fail. Restore the guard and run `cargo test`.
 
-When a model fails, replay the reported action sequence against the real implementation and keep that regression. When it passes, report the limits of the search. This model covers two IDs and at most three deliveries. It makes no claim about persistence, restarts or progress under unbounded retries.
+Replay a failing action sequence against the implementation. Keep the regression. Report the search bounds on success. This model covers two IDs and up to three deliveries. Check persistence, restarts and progress under unbounded retries separately.

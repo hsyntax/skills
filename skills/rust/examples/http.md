@@ -1,6 +1,6 @@
 # Serve a lookup through HTTP
 
-Serve a read-only catalog with a route for a numeric item ID. Keep the domain lookup independent of HTTP. Build shared state once and exercise the router without binding a test port.
+Serve `GET /items/{id}` from one shared catalog. Keep `lookup` independent of HTTP. Test the router without opening a port.
 
 ```sh
 cargo new catalog
@@ -10,7 +10,7 @@ cargo add tokio@1 --features macros,rt,net
 cargo add --dev tower@0.5 --features util
 ```
 
-Replace `src/main.rs`. The extractor rejects malformed IDs before the handler runs. A valid ID missing from the catalog gets a distinct status.
+Replace `src/main.rs`. The extractor rejects malformed IDs (400) before the handler runs. An unknown numeric ID returns 404.
 
 ```rust
 use axum::extract::{Path, State};
@@ -70,6 +70,6 @@ mod tests {
 }
 ```
 
-Run `cargo test`. To exercise the socket locally, use `cargo run` and request `http://127.0.0.1:3000/items/7`. Only the fixture uses static labels. For runtime data, store owned values and return an owned response, such as a cheap clone of `Bytes` for a shared immutable body.
+Run `cargo test`. For a socket check, start `cargo run` and request `http://127.0.0.1:3000/items/7`. Expect `pear`. The fixture uses static labels. For runtime data, own the values and response. Clone `Bytes` to share an immutable body cheaply.
 
-Before exposing a service, apply the deployment's [TLS and identity policy](../references/safety.md#tls-and-secrets), request limits, deadlines and shutdown handling. Check those at the real network boundary. A router test covers extraction and response mapping only.
+Router tests cover extraction and response mapping. Before deployment, enforce and test [TLS and identity policy](../references/safety.md#tls-and-secrets), request limits, deadlines and shutdown on the real network path.
