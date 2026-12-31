@@ -87,7 +87,7 @@ fn starts() {
 # Each group starts with a fresh Cargo project. Later chapters extend it.
 # Destinations follow Rust and TOML fences in reading order, appending to repeats.
 PROJECTS = [
-    {"examples/stdlib": ["src/lib.rs"] * 3},
+    {"examples/stdlib": ["src/lib.rs", "tests/buffer.rs", "tests/fields.rs", "tests/reader.rs"]},
     {"examples/streaming": ["src/lib.rs"], "examples/file-cli": ["src/main.rs", "tests/cli.rs"]},
     {"examples/http": ["src/main.rs"]},
     {"examples/bounded-work": ["src/lib.rs"]},
@@ -116,6 +116,7 @@ PROJECTS = [
 TESTS = {
     "std_patterns": [
         "append_commits_the_whole_batch_or_keeps_the_prefix",
+        "scratch_uses_the_callers_allocator",
         "split_preserves_the_tail_and_empty_fields",
         "shared_reader_keeps_receive_exclusive",
     ],

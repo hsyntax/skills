@@ -13,7 +13,9 @@ Run from CI's working directory. Cargo reads configuration there and in ancestor
 
 ## Check the active profile
 
-On Cargo 1.101+, [`build.profile`](https://doc.rust-lang.org/cargo/reference/config.html#buildprofile) in `.cargo/config.toml` or `CARGO_BUILD_PROFILE` can override command defaults. Check parent directories and Cargo home too. An explicit `--profile NAME` or `--release` wins. Check the `Finished` line. Define the profile settings in the workspace root `Cargo.toml` under `[profile.NAME]`.
+On Cargo 1.101+, [`build.profile`](https://doc.rust-lang.org/cargo/reference/config.html#buildprofile) in `.cargo/config.toml` or `CARGO_BUILD_PROFILE` can override command defaults. Check parent directories and Cargo home too. With `build.profile = "release"`, even `cargo test` uses release settings and normally skips debug assertions. Use `cargo test --profile test` to restore the test profile.
+
+An explicit `--profile NAME` or `--release` wins. Use these flags when supporting Cargo 1.100 or earlier, which ignores the new default. Check the `Finished` line. Define the profile settings in the workspace root `Cargo.toml` under `[profile.NAME]`.
 
 ## Change a workspace deliberately
 
@@ -90,7 +92,7 @@ cargo tree -p PACKAGE -e features --no-default-features --features json
 
 ## Minimum Rust version and dependency changes
 
-- **MSRV** — Read `package.rust-version`, including inheritance. Check syntax, standard library stabilization, dependencies and lockfile format. With the toolchain installed, run `cargo +VERSION check -p PACKAGE --lib --locked`. Exercise supported features and any binaries covered by the promise. Review edition, resolver and MSRV separately.
+- **MSRV** — Read `package.rust-version`, including inheritance. Check syntax, standard library stabilization, dependencies, Cargo configuration keys and lockfile format. With the toolchain installed, run `cargo +VERSION check -p PACKAGE --lib --locked`. Exercise supported features and any binaries covered by the promise. Review edition, resolver and MSRV separately.
 - **Update** — Inspect `cargo tree -d` before broad changes. For one transitive version try `cargo update -p CRATE@OLD --precise NEW` within existing constraints. Review dependencies and checksums in the diff. Recheck consumers. A library's lockfile controls its own build. Downstream apps resolve independently.
 
 ## Cross-compile and release

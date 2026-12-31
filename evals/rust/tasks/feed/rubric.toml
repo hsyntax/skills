@@ -9,7 +9,7 @@ reliability = "Tests exercise an invalid device, a malformed counter and a valid
 maintainability = "The code keeps field validation local and readable without relying on unchecked UTF-8 slicing."
 
 [guidance]
-related = ["references/allocation-testing.md", "references/data-structures.md", "examples/property-testing.md", "examples/fuzzing.md"]
+related = ["examples/stdlib.md", "references/allocation-testing.md", "references/data-structures.md", "examples/property-testing.md", "examples/fuzzing.md"]
 
 [guidance.targets]
 "examples/streaming.md" = "contract/grammar"

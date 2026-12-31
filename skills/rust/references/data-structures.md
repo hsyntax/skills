@@ -26,7 +26,7 @@ One ID per enabled row? Reserving `rows.len()` wastes space when few qualify. Fo
 
 Compare the extra scan with one pass and geometric growth from `Vec::new()`. Keep a single pass for streams or predicates with side effects. Check equal results, elapsed time and [peak live bytes](allocation-testing.md#enforce-a-hot-path-budget) on sparse and dense inputs.
 
-Allocator cost still dominates after sizing and reuse? On Rust 1.100+, accept an existing [`Allocator`](https://doc.rust-lang.org/std/alloc/trait.Allocator.html) and use [`Vec::with_capacity_in(n, alloc)`](../examples/stdlib.md#roll-back-a-partial-append) for that buffer. Compare with `Vec::with_capacity(n)` on the same optimized workload. Keep the process allocator unchanged.
+Allocator cost still dominates after sizing and reuse? On Rust 1.100+, accept an existing [`Allocator`](https://doc.rust-lang.org/std/alloc/trait.Allocator.html) and use [`Vec::with_capacity_in(n, alloc)`](../examples/stdlib.md#choose-an-allocator-for-one-buffer) for that buffer. The result is `Vec<T, A>`. Keep the choice internal unless callers need the allocator in the API. Check support per collection. On older Rust, reuse a caller-owned buffer. Compare with `Vec::with_capacity(n)` on the same optimized workload. Keep the process allocator unchanged.
 
 ## Choose an inline capacity
 
@@ -58,6 +58,6 @@ The [labels example](../examples/inline-storage.md) keeps four runs inline and t
 ## Parallel work and synchronization
 
 - **CPU** — Compare a sequential pass with [Rayon](https://docs.rs/rayon/) over independent chunks. Accumulate locally, then merge. Preserve order and floating-point reduction rules. Bound workers across the process, including the async runtime.
-- **Exclusive field** — Share a record whose [receiver](../examples/stdlib.md#share-metadata-while-keeping-the-receiver-exclusive) is only used through `&mut`? Wrap that field in [`std::sync::SyncView`](https://doc.rust-lang.org/std/sync/struct.SyncView.html) (1.101+). It keeps a non-`Sync` value inaccessible through shared references. It adds neither locking nor `Send`.
+- **Exclusive field** — Share a record whose [receiver](../examples/stdlib.md#share-metadata-while-keeping-the-receiver-exclusive) is only used through `&mut`? Wrap that field in [`std::sync::SyncView`](https://doc.rust-lang.org/std/sync/struct.SyncView.html) (1.101+). It keeps a non-`Sync` value inaccessible through shared references. It adds neither locking nor `Send`. On older Rust, keep the receiver outside the shared record. If shared callers must receive, use a lock or give one task ownership.
 - **Locks** — Reduce sharing and shorten critical sections. Drop blocking guards before `.await`. If lock cost dominates, compare [`parking_lot::Mutex`](https://docs.rs/parking_lot/latest/parking_lot/type.Mutex.html) and `std::sync::Mutex` under light and typical contention. Review panic recovery (`parking_lot` skips poisoning).
 - **Custom pools or lock-free structures** — Require a profile, a correctness argument and [concurrency tests](simulation.md).

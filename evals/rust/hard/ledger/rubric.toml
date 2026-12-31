@@ -10,7 +10,7 @@ reliability = "Tests verify balances and receipt reuse after a late error, cross
 maintainability = "The validation order is clear and the code makes it easy to see why a failure leaves both balances and receipts intact."
 
 [guidance]
-related = ["references/simulation.md", "examples/event-simulation.md", "examples/failure-injection.md", "examples/property-testing.md"]
+related = ["examples/stdlib.md", "references/simulation.md", "examples/event-simulation.md", "examples/failure-injection.md", "examples/property-testing.md"]
 
 [guidance.targets]
 "references/durability.md" = "mutation/undirected"

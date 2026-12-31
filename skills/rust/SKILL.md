@@ -45,7 +45,7 @@ After reading each request, match its risks below. Before the first edit, includ
 | Need | Use |
 |---|---|
 | Text | `s.get(start..end)`, `split_once`, `lines`, `char_indices`. Byte offsets, UTF-8 boundaries |
-| Bytes | [Split once](references/data-structures.md#bytes-buffers-and-search) (1.101+), `extend_from_slice`, `u32::from_le_bytes`, `n.to_be_bytes()`, `str::from_utf8(bytes)?` (borrow), `String::from_utf8(vec)?` (own) |
+| Bytes | [`bytes.split_once(\|&b\| b == b'=')`](references/data-structures.md#bytes-buffers-and-search) (1.101+), `extend_from_slice`, `u32::from_le_bytes`, `n.to_be_bytes()`, `str::from_utf8(bytes)?` (borrow), `String::from_utf8(vec)?` (own) |
 | Bounds | `xs.get(i)`, `usize::try_from(n)?`, `a.checked_add(b).ok_or(Error::Overflow)?` |
 | Collections | `HashMap` for lookup (unordered), `BTreeMap` for sorted keys, `VecDeque` for queues. Specify tie breaks |
 | CLI | `std::env::args_os()`, `Path::join`, `std::fs::read` / `read_to_string`. Keep OS strings intact until display |
@@ -66,7 +66,7 @@ Reuse workspace dependencies and features.
 
 - **I/O at the edges** — Build clients and runtimes at entry points. Keep decisions pure. Pass in replaceable clocks, randomness, storage and transport.
 - **Borrowing** — Tie returned borrows to their owner. Return owned data from local buffers. `Cow<'_, str>` to allocate on change. `split_at_mut` / `iter_mut` for disjoint borrows.
-- **Sharing** — `Box<T>` for indirection, `Rc<T>` on one thread, `Arc<T>` across threads. `Arc` alone doesn't synchronize mutation. One exclusive field blocks `Sync` → [`SyncView`](references/data-structures.md#parallel-work-and-synchronization) (1.101+).
+- **Sharing** — `Box<T>` for indirection, `Rc<T>` on one thread, `Arc<T>` across threads. `Arc` alone doesn't synchronize mutation. A non-`Sync` field used only through `&mut` → [`SyncView`](references/data-structures.md#parallel-work-and-synchronization) (1.101+).
 - **Failure** — `Option<T>` (absence), `Result<T, E>` (failure), `Result<Option<T>, E>` (fallible lookup). Preserve the source. Add context at the boundary.
 
 ## Naming

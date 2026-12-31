@@ -1,10 +1,11 @@
 # Roll back a write, split a byte slice and share a reader
 
-Check the crate's [minimum Rust version](../references/cargo.md#minimum-rust-version-and-dependency-changes) first. To run all three tests on Rust 1.101 or newer, create a library and replace `src/lib.rs` with the three blocks in order.
+Check the crate's [minimum Rust version](../references/cargo.md#minimum-rust-version-and-dependency-changes) first. On Rust 1.101 or newer, create a library. Replace `src/lib.rs` with the first block and save each remaining test in the indicated file.
 
 ```sh
 cargo new --lib std_patterns
 cd std_patterns
+mkdir tests
 ```
 
 ## Roll back a partial append
@@ -14,11 +15,10 @@ Rust 1.100. A bad number must leave the original bytes intact. Save the length b
 ```rust
 #[test]
 fn append_commits_the_whole_batch_or_keeps_the_prefix() {
-    use std::alloc::{Allocator, System};
     use std::mem::DropGuard;
     use std::num::ParseIntError;
 
-    fn append<A: Allocator>(out: &mut Vec<u8, A>, fields: &[&str]) -> Result<(), ParseIntError> {
+    fn append(out: &mut Vec<u8>, fields: &[&str]) -> Result<(), ParseIntError> {
         let start = out.len();
         let mut batch = DropGuard::new(out, move |v| v.truncate(start));
         for field in fields {
@@ -28,8 +28,7 @@ fn append_commits_the_whole_batch_or_keeps_the_prefix() {
         Ok(())
     }
 
-    let mut bytes = Vec::with_capacity_in(3, System);
-    bytes.push(7);
+    let mut bytes = vec![7];
     assert!(append(&mut bytes, &["8", "bad"]).is_err());
     assert_eq!(&bytes[..], &[7]);
     append(&mut bytes, &["8", "9"]).unwrap();
@@ -37,11 +36,28 @@ fn append_commits_the_whole_batch_or_keeps_the_prefix() {
 }
 ```
 
-The caller picks the allocator for this vector. `System` illustrates the choice. Keep the default unless [measurements](../references/allocation-testing.md#enforce-a-hot-path-budget) justify a change.
+## Choose an allocator for one buffer
+
+Rust 1.100. In `tests/buffer.rs`, the caller supplies the allocator. `System` bypasses a custom global allocator and can bypass its counters. Keep the default unless [measurements](../references/allocation-testing.md#enforce-a-hot-path-budget) justify a change.
+
+```rust
+#[test]
+fn scratch_uses_the_callers_allocator() {
+    use std::alloc::{Allocator, System};
+
+    fn scratch<A: Allocator>(size: usize, alloc: A) -> Vec<u8, A> {
+        Vec::with_capacity_in(size, alloc)
+    }
+
+    let buffer: Vec<u8, System> = scratch(64, System);
+    assert!(buffer.is_empty());
+    assert!(buffer.capacity() >= 64);
+}
+```
 
 ## Split at the first byte
 
-Rust 1.101. Keep the rest of the value, including any further separators. Both slices borrow the input. Missing and empty values differ.
+Rust 1.101. In `tests/fields.rs`, keep the rest of the value, including any further separators. Both slices borrow the input. Missing and empty values differ.
 
 ```rust
 #[test]
@@ -58,7 +74,7 @@ fn split_preserves_the_tail_and_empty_fields() {
 
 ## Share metadata while keeping the receiver exclusive
 
-Rust 1.101. A shared reference can expose the name. Receiving still requires exclusive access to the reader. The trait bound catches an accidental return to a bare `Receiver` field.
+Rust 1.101. In `tests/reader.rs`, a shared reference can expose the name. Receiving still requires exclusive access to the reader. The trait bound catches an accidental return to a bare `Receiver` field.
 
 ```rust
 #[test]
@@ -84,4 +100,4 @@ fn shared_reader_keeps_receive_exclusive() {
 }
 ```
 
-Run `cargo test`. Check that all three tests ran.
+Run `cargo test`. Check that all four tests ran.
