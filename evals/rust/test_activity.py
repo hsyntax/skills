@@ -152,6 +152,8 @@ class Activity(unittest.TestCase):
             self.assertNotIn("tokens_per_correct", pair["delta"])
             self.assertEqual(pair["skill"]["tokens_per_correct"], 100)
             self.assertIsNone(pair["control"]["tokens_per_correct"])
+            self.assertIsNone(pair["reference_comparison"]["ledger"])
+            self.assertIsNone(pair["skill"]["tasks"]["ledger"]["references"])
             path.write_text(json.dumps(dict(data, environment="changed")))
             self.assertIsNone(compare(trial, logs, root)["pairs"][0]["delta"])
             path.write_text(json.dumps(dict(data, complete=False)))

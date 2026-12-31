@@ -7,3 +7,11 @@ heap_limits = [[80000, 16000000, 240000], [60000, 16000000, 3500000]]
 architecture = "Per-event work is sublinear in the resident count amortized, and scratch space stays proportional to peak residents even under repeated refreshes."
 reliability = "Tests verify expiry before eviction, cancellation of a replaced deadline, equal-time recency under pressure and rejection without losing a prior value."
 maintainability = "Updates to cost, recency and expiry are easy to trace through replacement and removal. Arithmetic at the maximum budget is visibly safe."
+
+[guidance]
+related = ["examples/inline-storage.md", "examples/property-testing.md"]
+
+[guidance.targets]
+"references/data-structures.md" = "heap/hits"
+"references/allocation-testing.md" = "heap/hits"
+"references/performance.md" = "time/churn"

@@ -7,3 +7,10 @@ heap_limits = [[0, 0, 0], [0, 0, 0]]
 architecture = "The key borrows from the input and field extraction needs no intermediate collection."
 reliability = "Tests exercise an invalid device, a malformed counter and a valid boundary."
 maintainability = "The code keeps field validation local and readable without relying on unchecked UTF-8 slicing."
+
+[guidance]
+related = ["references/allocation-testing.md", "references/data-structures.md", "examples/property-testing.md", "examples/fuzzing.md"]
+
+[guidance.targets]
+"examples/streaming.md" = "contract/grammar"
+"references/performance.md" = "time/healthy"

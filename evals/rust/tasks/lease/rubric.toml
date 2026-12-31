@@ -7,3 +7,10 @@ heap_limits = [[0, 0, 0], [0, 0, 0]]
 architecture = "One conditional state transition enforces the upper bound for all callers without a process-wide lock."
 reliability = "Tests verify concurrent range ownership and unchanged state on rejected requests near usize::MAX."
 maintainability = "The success value and the behavior on contention are clear from the implementation or a short invariant comment."
+
+[guidance]
+related = ["examples/model-checking.md", "examples/bounded-work.md", "examples/shutdown.md", "references/data-structures.md", "references/allocation-testing.md"]
+
+[guidance.targets]
+"references/simulation.md" = "contract/no_overbooking_last_range"
+"references/performance.md" = "time/exhausted"

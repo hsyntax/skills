@@ -28,7 +28,7 @@ def templates(trial, dest):
         key = run["run"]
         write(dest / f"{key}.json", {
             "run": key, "trace": "", "complete": False, "environment": "",
-            "elapsed_ms": None, "tokens": None, "events": [],
+            "elapsed_ms": None, "tokens": None, "resources_complete": False, "events": [],
             "sources": {name: fingerprint(trial / key / name) for name in run["order"]},
         })
 
@@ -51,6 +51,11 @@ def audit(run, trace):
         require(natural(event["ms"]) and last <= event["ms"] <= trace["elapsed_ms"],
                 "events must be ordered within the run")
         last = event["ms"]
+        if "resource" in event:
+            require(event["kind"] == "read" and label(event["resource"]), "invalid resource read")
+        if "unnecessary_reason" in event:
+            require("resource" in event and label(event["unnecessary_reason"]),
+                    "unnecessary reads need a resource and reason")
         if event["kind"] == "skill":
             require("task" not in event, "skill reads belong to the whole run")
             if not expected or event.get("sha256") != expected:
@@ -76,8 +81,6 @@ def activity(events, owner):
     first_edit = discovery = None
     for event in events:
         kind, ms = event["kind"], event["ms"]
-        if "resource" in event:
-            require(kind == "read" and label(event["resource"]), "invalid resource read")
         if kind == "edit":
             if first_edit is None:
                 first_edit = ms
@@ -121,6 +124,69 @@ def activity(events, owner):
     }
 
 
+# These guides can help with any of the maintenance tasks.
+GENERAL = {"references/testing.md", "references/traps.md", "references/architecture.md",
+           "references/cargo.md"}
+
+
+def reference_usage(events, name, guidance):
+    """Use event order, including when a read and an edit share a timestamp."""
+    cut = next((i for i, e in enumerate(events)
+                if e.get("task") == name and e["kind"] == "edit"), None)
+    if cut is None:
+        return None
+    early = {e["resource"] for e in events[:cut] if "resource" in e}
+    direct = {e["resource"] for e in events[:cut] if e.get("task") == name and "resource" in e}
+    opened = {e["resource"] for e in events if e.get("task") == name and "resource" in e}
+    targets = set(guidance["targets"])
+    related = GENERAL.union(guidance["related"])
+    return {
+        "before": sorted(targets & direct),
+        "carried": sorted(targets & (early - direct)),
+        "late": sorted((targets & opened) - early),
+        "missed": sorted(targets - early - opened),
+        "related": sorted(opened & related),
+        "unplanned": sorted(opened - targets - related),
+    }
+
+
+def observed_outcome(grade, metric):
+    kind, key = metric.split("/")
+    if not grade["valid"]:
+        return None
+    if kind == "mutation":
+        status = grade.get("mutations", {}).get(key, {}).get("status")
+        return status == "killed" if status in ("killed", "survived") else None
+    if kind == "contract":
+        results = [grade["contracts"][p]["tests"].get(key) for p in ("debug", "release")]
+        return all(r == "ok" for r in results) if all(r in ("ok", "FAILED") for r in results) else None
+    require(kind in ("heap", "time"), "invalid reference outcome")
+    row = grade["metrics"].get(key)
+    if row is None:
+        return None
+    return row["within_budget"] if kind == "heap" else median(row["ns"])
+
+
+def compare_references(base, full):
+    """Keep the direction of a change separate from any claim about its cause."""
+    if not base["references"] or not full["references"]:
+        return None
+
+    def exposure(row, path):
+        return next(k for k in ("before", "carried", "late", "missed")
+                    if path in row["references"][k])
+
+    result = {}
+    for path, metric in full["targets"].items():
+        a, b = base["outcomes"][metric], full["outcomes"][metric]
+        result[path] = {
+            "baseline": exposure(base, path), "skill": exposure(full, path),
+            "metric": metric, "baseline_value": a, "skill_value": b,
+            "delta": b - a if a is not None and b is not None else None,
+        }
+    return result
+
+
 def reuse(reviews, run, task, owner, source):
     if not reviews or not owner:
         return None
@@ -162,6 +228,11 @@ def summarize(run, trace, tasks, grades, directory, reviews):
     shared = [e for e in trace["events"] if "task" not in e and e["kind"] != "skill"]
     result["shared"] = activity(shared, None)
     result["resources"] = [e["resource"] for e in trace["events"] if "resource" in e]
+    measured = bool(run["skill_sha256"]) and trace.get("resources_complete") is True
+    result["unnecessary_reads"] = [
+        {"task": e.get("task"), "resource": e["resource"], "reason": e["unnecessary_reason"]}
+        for e in trace["events"] if "unnecessary_reason" in e
+    ] if measured else None
     rows = {}
     for name, task in tasks.items():
         grade = grades[name]
@@ -176,7 +247,12 @@ def summarize(run, trace, tasks, grades, directory, reviews):
             return dict(result, status=f"missing edit for {name}")
         correct = all(complete(grade["contracts"][p], rubric["contracts"])
                       for p in ("debug", "release"))
+        guidance = rubric["guidance"]
+        targets = guidance["targets"]
         rows[name] = {
+            "references": reference_usage(trace["events"], name, guidance) if measured else None,
+            "targets": targets,
+            "outcomes": {metric: observed_outcome(grade, metric) for metric in sorted(set(targets.values()))},
             **activity(events, owner), **checkpoints(task, events, directory / name),
             "reused": reuse(reviews, run["run"], name, owner, digest),
             "correct": correct, "valid": grade["valid"], "source": digest,
@@ -233,6 +309,11 @@ def compare(trial, logs, grades, reviews=None):
                 raw = read(grades / f"{key}.json")
                 mutations.update(r.get("mutation_set", "default") for r in raw.values())
                 record = summarize(run, read(path), tasks, raw, logs / key, reviews)
+                if record["status"] == "verified":
+                    guide = trial / key / "guidance/rust"
+                    known = {p.relative_to(guide).as_posix() for sub in ("references", "examples")
+                             for p in (guide / sub).glob("*.md")}
+                    require(set(record["resources"]) <= known, "unknown resource in trace")
             pair[run["condition"]] = record
         full, base = pair["skill"], pair[baseline]
         if full["status"] == base["status"] == "verified":
@@ -243,6 +324,10 @@ def compare(trial, logs, grades, reviews=None):
             elif full["trace"] == base["trace"]:
                 pair["reason"] = "same trace"
             else:
+                pair["reference_comparison"] = {
+                    name: compare_references(base["tasks"][name], full["tasks"][name])
+                    for name in tasks
+                }
                 pair["delta"] = {
                     **difference(full, base),
                     "shared": difference(full["shared"], base["shared"]),

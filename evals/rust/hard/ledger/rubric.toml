@@ -8,3 +8,13 @@ heap_limits = [[512, 320000, 32000], [64, 80000, 48000]]
 architecture = "All posting and balance lookups share the existing account mapping. Temporary storage scales with new receipts, independent of committed history and replay volume."
 reliability = "Tests verify balances and receipt reuse after a late error, cross-call replay counts with aliases, and both debit and credit bounds."
 maintainability = "The validation order is clear and the code makes it easy to see why a failure leaves both balances and receipts intact."
+
+[guidance]
+related = ["references/simulation.md", "examples/event-simulation.md", "examples/failure-injection.md", "examples/property-testing.md"]
+
+[guidance.targets]
+"references/durability.md" = "mutation/undirected"
+"examples/store-contract.md" = "mutation/partial-conflict"
+"references/data-structures.md" = "heap/replays"
+"references/allocation-testing.md" = "heap/replays"
+"references/performance.md" = "time/retries"

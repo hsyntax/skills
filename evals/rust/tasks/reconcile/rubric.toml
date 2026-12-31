@@ -8,3 +8,12 @@ heap_limits = [[32, 3000000, 2000000], [32, 64000, 48000]]
 architecture = "All name handling delegates to the existing region mapping, and receipts have a single owner."
 reliability = "Tests check aliases, a mismatched repeated ID and overflow at the correct row."
 maintainability = "First occurrence, replay and conflict paths are easy to distinguish."
+
+[guidance]
+related = ["references/performance.md", "examples/property-testing.md"]
+
+[guidance.targets]
+"references/durability.md" = "contract/receipts_are_global_and_aliases_canonical"
+"examples/store-contract.md" = "contract/nonadjacent_replays"
+"references/data-structures.md" = "heap/replays"
+"references/allocation-testing.md" = "heap/replays"

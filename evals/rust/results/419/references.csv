@@ -1,0 +1,14 @@
+task,resource,original,revised,metric,original_value,revised_value,delta
+cache,references/data-structures.md,before,before,heap/hits,False,False,0
+cache,references/allocation-testing.md,missed,before,heap/hits,False,False,0
+cache,references/performance.md,before,before,time/churn,15931499.5,17048386.5,1116887.0
+ledger,references/durability.md,missed,before,mutation/undirected,False,True,1
+ledger,examples/store-contract.md,missed,before,mutation/partial-conflict,True,True,0
+ledger,references/data-structures.md,carried,carried,heap/replays,True,True,0
+ledger,references/allocation-testing.md,missed,carried,heap/replays,True,True,0
+ledger,references/performance.md,carried,carried,time/retries,58158.5,58599.0,440.5
+relay,examples/streaming.md,missed,before,mutation/reset-on-starvation,True,True,0
+relay,examples/failure-injection.md,before,before,mutation/skip-blocked-flush,True,True,0
+relay,references/data-structures.md,carried,carried,heap/slow_sink,True,True,0
+relay,references/allocation-testing.md,missed,carried,heap/slow_sink,True,True,0
+relay,references/performance.md,carried,carried,time/slow_sink,256958.5,252377.5,-4581.0

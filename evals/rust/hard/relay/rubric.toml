@@ -13,3 +13,13 @@ heap_limits = [[8, 131072, 131072], [8, 131072, 131072]]
 architecture = "Each stream owns bounded progress and storage. Frame data can be reused without an allocation per frame or wakeup."
 reliability = "Tests check exact bytes and input position across blocked writes and flushes, and verify a corrupt or truncated frame sends nothing and stops further I/O."
 maintainability = "The implementation makes the validation and flush boundaries explicit and handles retryable errors consistently across reads, writes and flushes."
+
+[guidance]
+related = ["examples/bounded-work.md", "examples/shutdown.md", "references/simulation.md"]
+
+[guidance.targets]
+"examples/streaming.md" = "mutation/reset-on-starvation"
+"examples/failure-injection.md" = "mutation/skip-blocked-flush"
+"references/data-structures.md" = "heap/slow_sink"
+"references/allocation-testing.md" = "heap/slow_sink"
+"references/performance.md" = "time/slow_sink"

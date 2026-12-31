@@ -7,3 +7,12 @@ heap_limits = [[4, 131072, 131072], [4, 131072, 131072]]
 architecture = "The parser consumes the supplied reader directly and bounds working storage independently of the archive size."
 reliability = "Regression tests preserve real I/O errors and distinguish clean EOF from truncation on a skipped channel."
 maintainability = "The code makes record boundaries, channel selection and byte order easy to inspect without duplicating the decoding logic."
+
+[guidance]
+related = ["references/performance.md"]
+
+[guidance.targets]
+"examples/streaming.md" = "contract/truncated_after_valid_prefix"
+"examples/failure-injection.md" = "contract/preserve_transport_error"
+"references/data-structures.md" = "heap/large_records"
+"references/allocation-testing.md" = "heap/large_records"
