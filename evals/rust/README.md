@@ -103,6 +103,8 @@ Each task keeps the pilot layout: `prompt.md`, `starter/`, `reference/` (with it
 
 The [runner](runner/src/main.rs) spawns each binary and reports its wall time and peak memory. A child inherits the memory high-water mark of the process that spawned it, so measuring from the Python driver would report Python's own peak.
 
+The [first trial](results/445/README.md) ran this suite and the hard suite with and without the skill on Opus 5.6 High and Neon High.
+
 ### What the reference choices are worth
 
 Medians of eight runs on one 8-core Linux host with Rust 1.101, four worker threads. Each row changes one thing in the reference.
