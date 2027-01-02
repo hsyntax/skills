@@ -1,0 +1,26 @@
+entry = "replay"
+cases = ["steady", "churn"]
+contracts = [
+    "reload_replaces_the_whole_table",
+    "rejected_reload_changes_nothing",
+    "lookups_never_see_a_half_built_table",
+    "replay_matches_a_sequential_model",
+    "replay_reports_the_first_bad_line",
+    "binary_replays_a_script",
+]
+# Peak resident memory of the release binary in KiB, then the allowed median time relative to the reference.
+rss_limits_kib = [98304, 98304]
+time_limit = 1.25
+
+[evidence]
+architecture = "Lookups share an immutable table without taking a lock per request, a reload builds the replacement off to the side and publishes it in one step, and every added dependency, hasher or build setting is justified by who writes the keys and by this workload."
+reliability = "Tests cover a removed route, each way a table can be rejected with the old table intact, concurrent lookups during reloads, batches that cross the parallel threshold at several thread counts, and the first bad script line."
+maintainability = "Parsing, the published table and the parallel split are separate and small. The binary only handles arguments, I/O and the exit status."
+
+[guidance]
+related = ["examples/fast-defaults.md", "examples/bounded-work.md", "references/performance.md"]
+
+[guidance.targets]
+"references/crates.md" = "time/steady"
+"references/data-structures.md" = "contract/lookups_never_see_a_half_built_table"
+"references/defaults.md" = "time/churn"

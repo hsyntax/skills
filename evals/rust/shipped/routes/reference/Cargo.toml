@@ -1,0 +1,31 @@
+[package]
+name = "routes"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Readers load a complete table without a lock. A reload swaps one pointer.
+arc-swap = "1"
+# Operators write the table and requests only probe it, so nobody outside can
+# build collision chains. A fast unkeyed hash is safe here.
+rustc-hash = "2"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+or_fun_call = "warn"
+redundant_clone = "warn"

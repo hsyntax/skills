@@ -1,0 +1,30 @@
+[package]
+name = "decode"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Sensor IDs are assigned by our own service, so a fast unkeyed hash is safe.
+rustc-hash = "2"
+# Checked, endian-aware view of the record layout without unsafe code.
+zerocopy = { version = "0.8", features = ["derive"] }
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+or_fun_call = "warn"
+redundant_clone = "warn"

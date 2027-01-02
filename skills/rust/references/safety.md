@@ -2,7 +2,7 @@
 
 ## Decide whether unsafe code is justified
 
-Try `get`, `chunks_exact`, `split_at_mut`, `copy_from_slice` or a reviewed safe wrapper. For speed, profile the safe version and compare release builds. Respect `forbid(unsafe_code)`.
+Try `get`, `chunks_exact`, `split_at_mut`, `copy_from_slice`, `from_le_bytes` or a reviewed safe wrapper. To view bytes as a struct or cast between plain-data slices, derive [`zerocopy` or `bytemuck`](crates.md#bytes-and-wire-formats) traits. They check size, alignment and padding at compile time or return an error. For speed, profile the safe version and compare release builds. Respect `forbid(unsafe_code)` and set it in [new crates](defaults.md#lints) without FFI.
 
 For FFI or a measured need, confine `unsafe` to the smallest owning module. Write the proof first.
 
@@ -32,7 +32,7 @@ Test the safe interface with empty, exact-capacity and oversized inputs. Exercis
 
 ## Dependencies that run during builds
 
-[Build scripts](https://doc.rust-lang.org/cargo/reference/build-scripts.html) run on the host, even for cross builds. Before an unfamiliar build, review changes to `build.rs`, procedural macros, native tools and their transitive dependencies. Check downloads, revisions, environment inputs and generated files. Run advisory and license checks on lockfile changes.
+[Build scripts](https://doc.rust-lang.org/cargo/reference/build-scripts.html) run on the host, even for cross builds. Before an unfamiliar build, review changes to `build.rs`, procedural macros, native tools and their transitive dependencies. Check downloads, revisions, environment inputs and generated files. Run advisory and license checks on lockfile changes ([`cargo-deny`](crates.md#tooling)).
 
 Use a disposable environment without production credentials for untrusted builds. Cargo's offline mode controls only Cargo's own network access.
 

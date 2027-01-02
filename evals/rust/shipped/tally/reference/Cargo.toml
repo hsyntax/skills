@@ -1,0 +1,31 @@
+[package]
+name = "tally"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Worker threads allocate a tag list per line. A thread-caching allocator keeps
+# them from contending. Named once, in the binary.
+mimalloc = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_sign_loss = "warn"
+or_fun_call = "warn"
+redundant_clone = "warn"

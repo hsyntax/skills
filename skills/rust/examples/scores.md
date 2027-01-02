@@ -1,6 +1,6 @@
 # Rank scores from JSON
 
-Read a small JSON array from stdin into memory. Sum scores by name. Print the top three, breaking ties by name. Reject malformed input and overflow before writing any rows.
+Read a small JSON array from stdin into memory. Decode names as [views of that buffer](../references/defaults.md#decode-without-copying). Sum scores by name. Print the top three, breaking ties by name. Reject malformed input and overflow before writing any rows.
 
 ```sh
 cargo new scores
@@ -13,12 +13,14 @@ Replace `src/main.rs`.
 
 ```rust
 use serde::Deserialize;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 
 #[derive(Deserialize)]
-struct Score {
-    name: String,
+struct Score<'a> {
+    #[serde(borrow)]
+    name: Cow<'a, str>,
     score: i64,
 }
 
@@ -32,13 +34,13 @@ enum Error {
     Io(#[from] io::Error),
 }
 
-fn top_three(scores: &[Score]) -> Result<Vec<(&str, i64)>, Error> {
+fn top_three<'a>(scores: &'a [Score<'_>]) -> Result<Vec<(&'a str, i64)>, Error> {
     let mut totals = HashMap::<&str, i64>::new();
     for Score { name, score } in scores {
-        let total = totals.entry(name).or_default();
+        let total = totals.entry(name.as_ref()).or_default();
         *total = total
             .checked_add(*score)
-            .ok_or_else(|| Error::Overflow(name.clone()))?;
+            .ok_or_else(|| Error::Overflow(name.to_string()))?;
     }
     let mut rows: Vec<_> = totals.into_iter().collect();
     let by_rank = |(a, x): &(&str, i64), (b, y): &(&str, i64)| y.cmp(x).then_with(|| a.cmp(b));
@@ -53,7 +55,7 @@ fn top_three(scores: &[Score]) -> Result<Vec<(&str, i64)>, Error> {
 fn run(mut input: impl Read, mut out: impl Write) -> Result<(), Error> {
     let mut data = Vec::new();
     input.read_to_end(&mut data)?;
-    let scores: Vec<Score> = serde_json::from_slice(&data)?;
+    let scores: Vec<Score<'_>> = serde_json::from_slice(&data)?;
     for (name, total) in top_three(&scores)? {
         writeln!(out, "{name} {total}")?;
     }
@@ -127,4 +129,4 @@ printf '%s\n' '[{"name":"ann","score":4},{"name":"ann","score":5}]' | cargo run 
 
 Expect `ann 9`. For four or more names, [`select_nth_unstable_by`](https://doc.rust-lang.org/std/primitive.slice.html#method.select_nth_unstable_by) puts fourth place at index 3. Sort only the three winners before it. Use the same tie break for selection and sorting to keep the cutoff deterministic.
 
-Borrow decoded names for ranking. Copy a name only on overflow. Test the CLI's `run` with a byte slice and a vector.
+A name without escapes stays a slice of `data`. An escaped name allocates once. Ranking borrows either kind, and only the overflow error copies a name. Names here come from the input, so the map keeps `std`'s randomized hasher. Test the CLI's `run` with a byte slice and a vector.

@@ -18,13 +18,13 @@ mod properties {
             entries in prop::collection::vec((0u8..8, -5i64..=5), 0..64)
         ) {
             let scores: Vec<_> = entries.into_iter()
-                .map(|(id, score)| Score { name: id.to_string(), score })
+                .map(|(id, score)| Score { name: id.to_string().into(), score })
                 .collect();
 
             // Iterate names alphabetically. A stable sort retains that order on ties.
             let mut sums = BTreeMap::<&str, i64>::new();
             for row in &scores {
-                *sums.entry(&row.name).or_default() += row.score;
+                *sums.entry(&*row.name).or_default() += row.score;
             }
             let mut expected: Vec<_> = sums.into_iter().collect();
             expected.sort_by_key(|&(_, total)| Reverse(total));

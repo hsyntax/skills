@@ -40,6 +40,7 @@ The [labels example](../examples/inline-storage.md) keeps four runs inline and t
 ## Bytes, buffers and search
 
 - **Parsing** — Return subslices or offsets into one live buffer. Check UTF-8 boundaries. Copy a small field if it would keep a large request alive.
+- **Records** — Read a fixed layout with `from_le_bytes` per field or a [`zerocopy` / `bytemuck`](crates.md#bytes-and-wire-formats) view of the whole record. Neither needs `unsafe`. Decode [serde input by borrowing](defaults.md#decode-without-copying).
 - **First separator** — [`line.split_once(|&b| b == b'=')`](https://doc.rust-lang.org/std/primitive.slice.html#method.split_once) on `&[u8]` (1.101+) returns [two borrowed slices](../examples/stdlib.md#split-at-the-first-byte) or `None`. On older Rust use `splitn(2, …)` and check the second item.
 - **Frames** — `Vec<u8>` for one owner. To share immutable `Bytes`, check the frame length against the available bytes, then call `buf.split_to(n).freeze()` on [`BytesMut`](https://docs.rs/bytes/latest/bytes/struct.BytesMut.html). Budget for outstanding frames.
 - **Search** — [`memchr::memchr`](https://docs.rs/memchr/) for one byte, `memchr::memmem::find` for a substring, [`memmem::Finder`](https://docs.rs/memchr/latest/memchr/memmem/struct.Finder.html) for a repeated needle. Use the format parser for quoting, escaping and validation.
@@ -52,12 +53,13 @@ The [labels example](../examples/inline-storage.md) keeps four runs inline and t
 | Reuse slots with old handles still live | [`slotmap`](https://docs.rs/slotmap/) | Separate key types by domain. Test that a removed key can't reach its replacement |
 | Dense flags | Word mask for a small fixed set, [`bitvec`](https://docs.rs/bitvec/) for larger sets | Specify wire bit order. Measure update costs and contention |
 | Free a whole phase at once | [`bumpalo::Bump`](https://docs.rs/bumpalo/) | Keep borrows inside the phase. Reset skips ordinary arena values' destructors. Own resources needing cleanup separately |
-| Sparse or external keys | Randomized `HashMap` / `HashSet` | Sorted keys → `BTreeMap`. Insertion order → [`IndexMap`](crates.md#common-rust-apis). Check removals |
-| Hashing trusted IDs dominates a profile | Compare [`rustc_hash::FxHashMap`](https://docs.rs/rustc-hash/), the current map and a dense vector | Measure hits, misses and inserts. Keep randomized hashing for attacker-controlled keys |
+| Keys a client, file or peer can insert | Randomized `HashMap` / `HashSet` | Sorted keys → `BTreeMap`. Insertion order → [`IndexMap`](crates.md#common-rust-apis). Check removals |
+| Keys the program assigns | [`rustc_hash::FxHashMap`](defaults.md#hasher) in new code, `foldhash` for strings | Dense IDs → a vector, no hashing. In an existing project keep its map unless hashing shows in a profile |
 
 ## Parallel work and synchronization
 
 - **CPU** — Compare a sequential pass with [Rayon](https://docs.rs/rayon/) over independent chunks. Accumulate locally, then merge. Preserve order and floating-point reduction rules. Bound workers across the process, including the async runtime.
+- **Read-mostly state** — Publish an immutable snapshot with [`ArcSwap`](crates.md#shared-state). Readers `load()` once per request and never block a writer. Build the replacement completely before `store`, so a failed reload leaves the old one serving.
 - **Exclusive field** — Share a record whose [receiver](../examples/stdlib.md#share-metadata-while-keeping-the-receiver-exclusive) is only used through `&mut`? Wrap that field in [`std::sync::SyncView`](https://doc.rust-lang.org/std/sync/struct.SyncView.html) (1.101+). It keeps a non-`Sync` value inaccessible through shared references. It adds neither locking nor `Send`. On older Rust, keep the receiver outside the shared record. If shared callers must receive, use a lock or give one task ownership.
-- **Locks** — Reduce sharing and shorten critical sections. Drop blocking guards before `.await`. If lock cost dominates, compare [`parking_lot::Mutex`](https://docs.rs/parking_lot/latest/parking_lot/type.Mutex.html) and `std::sync::Mutex` under light and typical contention. Review panic recovery (`parking_lot` skips poisoning).
+- **Locks** — `std::sync::Mutex` by default. Reduce sharing and shorten critical sections. Drop blocking guards before `.await`. If lock cost dominates, compare [`parking_lot::Mutex`](https://docs.rs/parking_lot/latest/parking_lot/type.Mutex.html) and `std::sync::Mutex` under light and typical contention. Review panic recovery (`parking_lot` skips poisoning).
 - **Custom pools or lock-free structures** — Require a profile, a correctness argument and [concurrency tests](simulation.md).

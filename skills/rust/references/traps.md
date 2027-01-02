@@ -1,6 +1,6 @@
 # Rust mistakes that survive a clean build
 
-Reproduce the symptom with the smallest input, schedule or build that exposes it. Keep the regression.
+Reproduce the symptom with the smallest input, schedule or build that exposes it. Keep the regression. Several rows below have a Clippy lint. Turn them on [once for the workspace](defaults.md#lints).
 
 ## Ownership fixes that move the cost
 
@@ -8,6 +8,8 @@ Reproduce the symptom with the smallest input, schedule or build that exposes it
 |---|---|---|
 | One clone per lookup | An owned key just to probe a map | Borrow until insertion. For frequent hits on `HashMap<String, V>`, try `get_mut` with `&str` first. Measure hits, the extra probe on misses and the real mix |
 | Cache hits call `build()` | `unwrap_or(build())` and `or_insert(build())` evaluate eagerly | Use `unwrap_or_else(build)` or `or_insert_with(build)`. Build inside the closure. Count calls on hits and misses |
+| Every decoded record allocates its strings | Owned `String` fields, or `Cow` inside a `Vec` | [Borrow from the input](defaults.md#decode-without-copying) with `#[serde(borrow)]` and a newtype for elements. Assert `Cow::Borrowed` in a test |
+| Decoding fails only on some inputs | `&'a str` field meets an escaped string | `Cow<'a, str>`. Test one escaped value |
 | Small queued messages hold a large heap | A slice or shared `Bytes` view pins the receive buffer | Copy the small part that outlives the batch. Measure live bytes with a full queue |
 | One large batch raises memory use indefinitely | `clear()` keeps capacity | Reuse normal buffers. Cap retained capacity between batches. Replay one large input then many small ones |
 | Inline storage slows a scan | Larger records, padding or costly moves | Multiply record size by live count. Compare [layout, allocations](allocation-testing.md), spills and scan time with `Vec` |
@@ -37,10 +39,11 @@ Compare several sizes, duplicate-heavy inputs and the worst order. Check results
 
 ## Async and shared state
 
+- **Readers queue behind a reload** — A lock is held while the new table is built, or taken per lookup. Build off to the side and [swap a snapshot](crates.md#shared-state). Load once per request.
 - **Handler stalls** — A guard spans `.await`. Copy the data or move out a batch, end the critical section, then do I/O. Recheck a version or use a transaction if another writer can invalidate the decision. An async mutex still serializes access.
 - **Memory grows despite a semaphore** — Tasks waiting for permits already hold inputs. Acquire before spawning or [poll a bounded set of futures](../examples/bounded-work.md). Bound queued bytes and completed results behind a slow request.
 - **One timeout, two writes** — The remote write can commit before cancellation. Dropping a Tokio task handle detaches it. Define who cancels and how callers detect partial progress or commit. Drop the reply after commit and retry with the same key.
-- **Parallel code runs slower** — Look for locks and `Arc::clone` per item, tiny jobs, blocking calls on executor threads and pools per request. Share once per worker, batch locally and merge. Check reduction order, especially for floats.
+- **Parallel code runs slower** — Look for locks and `Arc::clone` per item, tiny jobs, blocking calls on executor threads, pools per request, adjacent counters written by different threads and a contended system allocator ([allocator default](defaults.md#allocator)). Share once per worker, batch locally and merge. Check reduction order, especially for floats.
 
 ## Diagnose the cause before broadening the API
 

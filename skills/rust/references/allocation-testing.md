@@ -14,7 +14,7 @@ In the [labels example](../examples/inline-storage.md), a fresh result with up t
 
 ## Enforce a hot-path budget
 
-1. **Isolate** — Link [`allocation_counter::measure`](https://docs.rs/allocation-counter/latest/allocation_counter/fn.measure.html) in a separate integration test binary. It installs a global allocator. Keep it out of the app and timing benchmarks. Already have one? Use project instrumentation or a compatible harness.
+1. **Isolate** — Link [`allocation_counter::measure`](https://docs.rs/allocation-counter/latest/allocation_counter/fn.measure.html) in a separate integration test binary. It installs a global allocator. Keep it out of the app and timing benchmarks. The binary's own [allocator](defaults.md#allocator) lives in `main.rs`, so library tests never see it. Already have one? Use project instrumentation or a compatible harness.
 2. **Set up** — Build fixtures outside the count. For steady state, initialize lazy values and reserve scratch first. For cold calls, count initialization. Test both if promised.
 3. **Count** — Call production code with `std::hint::black_box` inputs. Keep the result observable. Assert its contents outside the counter. Exclude test formatting and logging. Cap `count_total` (events) and `bytes_total` (requested bytes). Document nonzero limits.
 4. **Check the counter** — Include a known allocation. Test empty, typical, exact capacity and one beyond in debug and release. Counts describe this build. The [optimizer can elide allocations](https://doc.rust-lang.org/std/alloc/trait.GlobalAlloc.html). Never rely on counts for correctness or safety.
@@ -64,4 +64,4 @@ Check inclusive and self time in [the report](https://man7.org/linux/man-pages/m
 Save a [Criterion baseline](https://bheisler.github.io/criterion.rs/book/user_guide/command_line_options.html) before editing. Keep it across builds. Match benchmark names and input distributions. Record build, host, sample settings and latency or throughput target.
 
 - **5% slowdown budget** — Investigate a repeatable slowdown with the entire confidence interval above 5%. If it crosses 5%, collect more samples on a quiet runner. Missing or noisy data is inconclusive.
-- **CI** — Enforce the threshold with the project's comparison check. Criterion alone reports results. Run count and layout checks in fast tests, timings on consistent hardware.
+- **CI** — Enforce the threshold with the project's comparison check. Criterion alone reports results. Run count and layout checks in fast tests, timings on consistent hardware. On shared runners, gate on instruction counts with [`iai-callgrind`](crates.md#tooling) and keep wall time advisory.

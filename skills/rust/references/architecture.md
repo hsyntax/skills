@@ -51,6 +51,20 @@ Sketch one caller and one test. Who owns the value? How long must the result liv
 
 Enforce invariants in constructors. Prefer operations and views to public fields. Check for accidental dependencies on storage crates, runtimes or internal errors in public signatures. Compile a small downstream caller to test borrow scopes, conversions and error handling.
 
+## Library manners
+
+What a caller can rely on without reading the source.
+
+| Topic | Do | Check |
+|---|---|---|
+| Panics | Return an error for anything a caller's input or the environment can trigger. Keep `unwrap` / `expect` for invariants proven a few lines away, with a message stating the invariant. Index with `get` at trust boundaries | Tests may unwrap. A binary reports at `main` and sets the exit status |
+| Docs | One sentence on what it does, then `# Errors`, `# Panics` and `# Safety` where they apply. A doctest for each public entry point | `cargo test --doc` runs them. `#![warn(missing_docs)]` in a published crate |
+| Ignored results | `#[must_use]` on builders, guards and functions whose only effect is the return value | `Result` already warns. Add a message saying what to do with the value |
+| Growth | `#[non_exhaustive]` on public error enums and config structs that will gain variants or fields | Callers need a wildcard arm or a constructor. Leave closed sets exhaustive so matches stay checked |
+| Common traits | `Debug` on every public type. `Clone`, `PartialEq`, `Eq`, `Hash`, `Default` where they make sense. Errors implement `Display` and `std::error::Error` and are `Send + Sync + 'static` | Redact secrets in `Debug`. Compile `fn assert<T: Send + Sync>() {}` for types meant to cross threads |
+| Versions | Treat a raised MSRV, a removed or non-additive feature, a new required trait bound and a changed public dependency type as breaking | [`cargo-semver-checks`](crates.md#tooling) before release. Re-export a dependency whose types appear in signatures |
+| Global state | None on behalf of the caller: no global allocator, runtime, logger, rustls provider or thread pool in a library | Accept a handle or let the binary install it |
+
 ## Define the failure contract
 
 What can the caller see on error? What can it retry? The owner joins tasks and closes resources on every exit. Use a fallible completion method for errors the caller must see. `Drop` cannot return them.

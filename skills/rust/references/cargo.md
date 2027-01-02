@@ -20,7 +20,7 @@ An explicit `--profile NAME` or `--release` wins. Use these flags when supportin
 ## Change a workspace deliberately
 
 - **Package** — Ship a library and thin binary together ([frames](../examples/streaming.md) and [its CLI](../examples/file-cli.md)). Split members for independent consumers, targets, feature boundaries or releases. Check callers with `cargo tree --workspace -i PACKAGE`.
-- **Root** — Put profiles, workspace overrides and shared versions here. Set `default-features = false` in `[workspace.dependencies]` for a minimal baseline. Members opt in with `workspace = true`, add features and set optionality locally.
+- **Root** — Put profiles, [`[workspace.lints]`](defaults.md#lints), workspace overrides and shared versions here. Set `default-features = false` in `[workspace.dependencies]` for a minimal baseline. Members opt in with `workspace = true`, add features and set optionality locally.
 - **Resolver** — Keep the workspace [resolver](https://doc.rust-lang.org/cargo/reference/resolver.html). Set it explicitly in new virtual workspaces (no root edition to infer it from). Resolver 3 requires Cargo 1.84+ and favors Rust-compatible dependencies. Test resolved versions on the minimum toolchain.
 
 ## Debug a feature mismatch
@@ -87,7 +87,7 @@ cargo tree -p PACKAGE -e features --no-default-features --features json
 ```
 
 - **Only the workspace passes** — A member or dev-dependency may enable a missing feature. Run `cargo tree -e features -i CRATE` with the failing package, target and features. Request each required feature directly. `--no-default-features` disables selected packages' defaults. Another dependency can still request them.
-- **Feature combinations** — Prefer additive [features](https://doc.rust-lang.org/cargo/reference/features.html). Check `--all-features` if supported. Test exclusive backends separately. Check unsupported combinations fail clearly.
+- **Feature combinations** — Prefer additive [features](https://doc.rust-lang.org/cargo/reference/features.html). Check `--all-features` if supported, or each feature alone with [`cargo-hack`](crates.md#tooling). Test exclusive backends separately. Check unsupported combinations fail clearly.
 - **Library** — Keep a plain library build alongside tests. For a public API, build a downstream caller with just the documented dependencies.
 
 ## Minimum Rust version and dependency changes

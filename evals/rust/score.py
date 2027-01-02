@@ -8,7 +8,7 @@ import shutil
 from statistics import median
 import tomllib
 
-from pilot import SUITES, check_input, fingerprint, require, suite_tasks
+from pilot import SHIPPED, SUITES, check_input, fingerprint, require, suite_tasks
 
 WEIGHTS = {"reliability": 15, "architecture": 10, "maintainability": 5}
 
@@ -55,6 +55,9 @@ def blind(trial, dest):
             for name in ("src", "tests"):
                 if (source / name).exists():
                     shutil.copytree(source / name, folder / code / name, copy_function=shutil.copyfile)
+            if task.parent == SHIPPED:
+                # Dependency and build choices are reviewed with the code.
+                shutil.copyfile(source / "Cargo.toml", folder / code / "Cargo.toml")
             write(folder / code / "review.json",
                   {k: {"met": None, "evidence": ""} for k in WEIGHTS})
             if "owner" in rubric:
@@ -80,7 +83,8 @@ def score(row, review, reference):
                 "reference workload mismatch")
         for case, stats in row["metrics"].items():
             ratios[case] = median(stats["ns"]) / median(reference["metrics"][case]["ns"])
-        points["speed"] = sum(5 for ratio in ratios.values() if ratio <= 2)
+        # Shipped tasks set a tighter limit, because one build or dependency choice is the subject.
+        points["speed"] = sum(5 for ratio in ratios.values() if ratio <= row.get("time_limit", 2))
     # Never silently inflate a partial run to a full score.
     total = sum(points.values()) if row["valid"] and "speed" in points else None
     return {"points": points, "relative_time": ratios, "total": total, "review": review}

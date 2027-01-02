@@ -25,11 +25,13 @@
 
 - **Properties** — Generate empty inputs, duplicates and limits directly. Bound sizes. Keep explicit cases for rare boundaries. Check ordering, totals or a round trip with known answers. An encoder and decoder can share a bug.
 - **Faults** — Fail before the first effect, after partial progress and at completion where applicable. Check attempts and final state. On retry, check the limit, backoff, cancellation and duplicate effects.
+- **Stalls** — At **each** [blocked write and flush](../examples/failure-injection.md#resume-after-a-stall), assert the input position, exact output prefix and completed flushes before resuming. Repeat the stall with fresh input ready. Count attempts if even a failed read is forbidden.
+- **Retried requests** — For [request identity](durability.md#test-request-identity), run each replay, alias, changed field and swap of ordered fields within one batch and across committed calls. Check rollback and retry.
 - **Fuzzing** — Seed the corpus with valid and boundary inputs. Accept expected errors. Assert a property on success. Set a time or iteration limit in CI.
 - **Simulation** — Assert the retry ran or each client could acquire the resource. Record [which events and schedules the model covers](simulation.md#check-a-model-against-reality).
 
-Unsure a check works? Break one operation in a scratch copy. Verify the intended assertion fails. Restore the code and rerun. Keep the counterexample and explain the failure.
+Unsure a check works? Break one operation in a scratch copy. Verify the intended assertion fails. Restore the code and rerun. Keep the counterexample and explain the failure. Where it is installed, [`cargo-mutants`](crates.md#tooling) runs the same experiment across a crate.
 
 ## Keep the loop fast
 
-Run small deterministic regressions on each relevant change. Put larger searches in extended jobs. Move minimized failures into the fast suite. Report commands, scope, skipped configurations and failures.
+Run small deterministic regressions on each relevant change. Put larger searches, [feature powersets and mutation runs](crates.md#tooling) in extended jobs. Move minimized failures into the fast suite. Report commands, scope, skipped configurations and failures.

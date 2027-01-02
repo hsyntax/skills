@@ -17,12 +17,15 @@ After reading each request, match its risks below. Before the first edit, includ
 
 | If the change involves | Read |
 |---|---|
-| Request retries, duplicate requests, idempotency, rollback or transactions | [Request identity and recovery](references/durability.md#test-request-identity), [store contract](examples/store-contract.md) |
+| A new crate, binary or service | [Fast defaults](references/defaults.md), [worked example](examples/fast-defaults.md) |
+| A dependency choice, shared state or a wire format | [Crates](references/crates.md) |
+| A public library API | [Library manners](references/architecture.md#library-manners) |
 | Collections, caches or memory limits | [Storage and output size](references/data-structures.md#size-the-output), [allocation checks](references/allocation-testing.md#enforce-a-hot-path-budget) |
 | Throughput, latency or a hot path | [Performance](references/performance.md) |
 | Parsing or streaming records, partial I/O | [Streaming](examples/streaming.md), [failure injection](examples/failure-injection.md) |
 | Concurrency, scheduling or cancellation | [Simulation](references/simulation.md), [bounded work](examples/bounded-work.md), [shutdown](examples/shutdown.md) |
 | Unsafe code, FFI or trust boundaries | [Safety](references/safety.md) |
+| Request retries, duplicate requests, idempotency, rollback or transactions | [Request identity and recovery](references/durability.md#test-request-identity), [store contract](examples/store-contract.md) |
 
 ## Write this
 
@@ -57,9 +60,11 @@ After reading each request, match its risks below. Before the first edit, includ
 
 Reuse workspace dependencies and features.
 
-- **CLI and data** — `clap`, `serde` + `serde_json`, `memchr` (byte search), `memchr::memmem::Finder` (repeated substring search).
+- **CLI and data** — `clap`, `serde` + `serde_json` ([borrow from the input](references/defaults.md#decode-without-copying)), `memchr` (byte search), `memchr::memmem::Finder` (repeated substring search).
 - **I/O** — `std::io` for files and sequential work. Tokio for concurrent network I/O, `reqwest` (client), `axum` (server), `tracing` (events).
-- **CPU** — Compare Rayon with a sequential iterator. Keep CPU-heavy work off async executors.
+- **CPU** — Rayon or `std::thread::scope` for independent chunks. Keep CPU-heavy work off async executors.
+- **Shared state** — `LazyLock` / `OnceLock` (initialize once), [`arc-swap`](references/crates.md#shared-state) (read-mostly snapshot), `Mutex` for short critical sections.
+- **Bytes as structs** — `from_le_bytes` for a field, [`zerocopy` or `bytemuck`](references/crates.md#bytes-and-wire-formats) for a record. Both come before `unsafe`.
 - **Errors** — [Rollback](examples/stdlib.md#roll-back-a-partial-append) with `std::mem::DropGuard` (1.100+). `thiserror` for typed errors, `anyhow` where the app only reports them.
 
 ## Ownership
@@ -75,18 +80,20 @@ Reuse workspace dependencies and features.
 
 ## Performance
 
-- **Count work** — Check [work amplification](references/performance.md#measure-work-amplification) before accelerating a hot loop. Count bytes processed per byte returned or calls per logical operation. Look for repeated passes over the same input.
+- **New code** — Apply the [fast defaults](references/defaults.md) without a benchmark: release profile, allocator for server binaries, hasher by key trust, borrowed decoding, multi-thread runtime for servers, workspace lints.
+- **Existing project** — Keep its profile, allocator, hasher, runtime and locks. Change one for a stated reason and say so.
 - **Default** — Borrow slices, skip needless clones and collections, reuse buffers, batch I/O. `Vec::with_capacity(n)` for a bounded output estimate. Bound in-flight work. Reuse clients and pools.
+- **Count work** — Before accelerating a hot loop, look for [work amplification](references/performance.md#measure-work-amplification): bytes processed per byte returned, calls per logical operation, repeated passes over the same input.
 - **Storage** — Fixed length → `[T; N]`, hard limit → `ArrayVec` (checked insert), usually short → `SmallVec` (heap spill), unpredictable growth → `Vec`. Test the common size and first spill.
-- **Profile first** — Measure a release baseline before changing hashers, allocators, locks, pools or inlining, or adding SIMD, lock-free code or `unsafe`. Compare identical workloads. Check correctness and portability.
+- **Measure first** — Only for changes that cost safety, portability or complexity: `unsafe`, SIMD, lock-free structures, custom pools, forced inlining, `target-cpu=native`, PGO. Take a release baseline, compare identical workloads and check correctness.
 
 ## Pitfalls
 
 - A test filter can match zero tests and still exit 0. Check names with `cargo test -p PACKAGE -- --list`. Never weaken assertions, retry until green or guess completion with sleeps.
 - One error can mask another. Test each bound separately.
-- At **each** [blocked write and flush](examples/failure-injection.md#resume-after-a-stall), assert the input position, exact output prefix and completed flushes before resuming. Repeat the stall with fresh input ready. Count attempts if even a failed read is forbidden.
-- For [request identity](references/durability.md#test-request-identity), run each replay, alias, changed field and swap of ordered fields both within one batch and across committed calls when supported. Check rollback and retry.
-- Default to safe Rust. Document unsafe preconditions, justify each call and test the safe interface.
+- `&'a str` fields reject JSON strings with escapes. Borrow with [`Cow<'a, str>`](references/defaults.md#decode-without-copying).
+- Library code returns errors on caller-reachable paths. Keep `unwrap` / `expect` for proven invariants and tests. See [library manners](references/architecture.md#library-manners).
+- Default to safe Rust. Document unsafe preconditions, justify each call and test the safe interface. Let [lints](references/defaults.md#lints) catch what a reviewer forgets.
 - Start at the first error and its spans. `rustc --explain E0382` for moves. More [pitfalls](references/traps.md).
 
 | Diagnostic | Check |
@@ -129,6 +136,6 @@ Pick the smallest test that exposes the risk. Keep minimized failures. For simul
 |---|---|
 | A project | [Library](examples/streaming.md), [CLI](examples/file-cli.md), [HTTP](examples/http.md) |
 | API design, replaceable dependencies | [Architecture](references/architecture.md) |
-| Dependencies, MSRV | [Crates](references/crates.md), [Cargo](references/cargo.md) |
+| Dependencies, tooling, MSRV | [Crates](references/crates.md), [Cargo](references/cargo.md) |
 | Property tests, failure injection, fuzzing | [Testing](references/testing.md) |
 | Deadlines, deterministic replay, model checking | [Simulation](references/simulation.md) |
