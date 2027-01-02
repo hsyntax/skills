@@ -1,6 +1,6 @@
 # Evaluating the Rust skill
 
-Use the [hard suite](#stateful-tasks) for new comparisons and the original five-task pilot for continuity. Use [activation probes](activation/README.md) to check whether a host selects it. The [telemetry exercise](LEGACY.md) separately tests compliance with an explicit specification, including Loom and inline storage.
+Use the [hard suite](#stateful-tasks) for new comparisons and the original five-task pilot for continuity. Use the [shipped suite](#shipped-binaries) to test dependency, allocator and build choices. Use [activation probes](activation/README.md) to check whether a host selects it. The [telemetry exercise](LEGACY.md) separately tests compliance with an explicit specification, including Loom and inline storage.
 
 The [first paired pilot](results/415/README.md) includes task scores, workload measurements and an analysis of where the rubric failed to distinguish solutions.
 
@@ -26,6 +26,7 @@ python3 -B evals/rust/pilot.py --controls --output "$out/grades/reference.json"
 python3 -B evals/rust/regressions.py
 python3 -B evals/rust/pilot.py --edge-mutations --controls --output "$out/edges.json"
 python3 -B evals/rust/pilot.py --suite hard --controls --output "$out/hard.json"
+python3 -B evals/rust/pilot.py --suite shipped --controls --output "$out/shipped.json"
 ```
 
 These commands populate Cargo's cache. Use `CARGO_NET_OFFLINE=true` after that. CI runs these checks without agents. The pilot validates five failing starters, five working references, ten injected regressions, and two workloads per task. The starter must fail assertions in both profiles. The reference tests and independent contracts must each catch both defects. Reference formatting, Clippy, heap limits and workload answers must pass. CI has no speed threshold.
@@ -34,7 +35,7 @@ The [grader regression suite](regressions.py) also runs five deliberately damage
 
 [Observed regressions](observed.py) reconstruct mistakes from [415](results/415/README.md) and [416](results/416/README.md) on temporary reference copies. Four weakened test suites must each miss exactly one injected fault. These cover a full-width reservation, conflict precedence, a rejected replacement masked by eviction and a reversed transfer. The billing copy must also exceed the replay allocation budget. A fifth check proves a relay can report the right failure status while consuming an extra byte. Both independent and reference tests must catch it. Historical grades stay frozen.
 
-The [skill checker](../../scripts/check-rust-skill.py) limits the core guide to 16,000 characters and 500 per line to keep details in linked guides. These are editorial limits in Unicode characters. It exercises the 15 documented Cargo commands on disposable projects, verifies the selected test actually runs, asks rustc to explain the diagnostic codes and checks the worked examples. When changing a command, update the trusted smoke test alongside it.
+The [skill checker](../../scripts/check-rust-skill.py) limits the core guide to 16,000 characters and 500 per line to keep details in linked guides. These are editorial limits in Unicode characters. It exercises the 15 documented Cargo commands on disposable projects, verifies the selected test actually runs, asks rustc to explain the diagnostic codes and checks the worked examples. For the [fast defaults](../../skills/rust/examples/fast-defaults.md) it also runs Clippy with warnings denied and a release build, so a misspelled lint or profile key fails CI. When changing a command, update the trusted smoke test alongside it.
 
 | Task | What the user describes | What the operator measures |
 | --- | --- | --- |
@@ -81,6 +82,46 @@ Hard grades use `mutation_set = "hard-v2"`. Regrade both sides together. The [re
 | `survived` | A byte was consumed early and all tests passed. |
 | `not_exercised` | Tests passed but no byte was consumed early. Check `result.attempted` and `result.consumed`. Keep the next input ready while output is blocked. |
 | `inconclusive` | The probe could not run reliably or the test inventory changed. |
+
+## Shipped binaries
+
+The pilot and hard tasks lock the manifest and use only the standard library, so they cannot tell a good dependency choice from a poor one. In the shipped suite the candidate owns `Cargo.toml`, `Cargo.lock` and a `src/main.rs`, and the grader times the release binary as a process. Use `--suite shipped` with the same [paired procedure](#run-a-paired-experiment).
+
+| Task | What the user describes | Choice the workload exposes |
+| --- | --- | --- |
+| [decode](shipped/decode/prompt.md) | A dump summarizer killed for memory, with wrong minimums and silent truncation | Streaming with bounded memory, a checked record layout, a hasher for keys the program assigns |
+| [routes](shipped/routes/prompt.md) | Workers queueing on a lock per lookup, reloads that merge and half apply | A published snapshot for read-mostly state, loaded once per batch |
+| [tally](shipped/tally/prompt.md) | A log job that ignores its thread count, miscounts tags and drops bad lines | Borrowed decoding that survives escapes, a per-thread split, an allocator named in the binary |
+
+Each task keeps the pilot layout: `prompt.md`, `starter/`, `reference/` (with its own manifest and lockfile), `contracts.rs`, two `mutations/` and a `rubric.toml`. `workload.py` replaces `workload.rs`. It builds the input for each case and computes the expected output in Python, independent of any Rust implementation.
+
+- **What a candidate may change** — Registry dependencies by version, `[lints]` and any profile except `dev`. The package table, the toolchain file and the prompt stay fixed. Path, git and patched dependencies, build scripts and extra manifest tables are rejected before anything is built. Grading downloads the candidate's dependencies and runs their build scripts, so the [sandbox warning](#evaluating-the-rust-skill) matters more here.
+- **Correctness and tests** — As in the pilot. The hidden tests also run the binary and check stdout, stderr and the exit status.
+- **Time** — The grader builds with `cargo build --locked --release` and the candidate's own profile, then runs the binary eight times per case on a generated file and keeps the last seven. Scoring allows `time_limit = 1.25` times the reference median per case instead of 2. Run [`retime.py`](#review-and-compare) on a quiet host before reading a result near the limit.
+- **Memory** — `rss_limits_kib` caps peak resident memory per case and takes the place of the heap counters. The limits sit well above the reference and catch only designs whose memory grows with the wrong quantity.
+- **Choices** — Each grade records `choices`: dependencies, the release profile, lints, which file names a global allocator and how often `unsafe` appears. Reviewers get `Cargo.toml` with the sources and judge the choices under `architecture`.
+
+The [runner](runner/src/main.rs) spawns each binary and reports its wall time and peak memory. A child inherits the memory high-water mark of the process that spawned it, so measuring from the Python driver would report Python's own peak.
+
+The [first trial](results/445/README.md) ran this suite and the hard suite with and without the skill on Opus 5.6 High and Neon High.
+
+### What the reference choices are worth
+
+Medians of eight runs on one 8-core Linux host with Rust 1.101, four worker threads. Each row changes one thing in the reference.
+
+| Task | Change | First case | Second case |
+| --- | --- | ---: | ---: |
+| decode | `std` hasher instead of `rustc-hash` | 1.90× | 1.43× |
+| decode | Cargo's default release profile | 0.97× | 1.00× |
+| routes | A mutex taken per lookup | 1.97× | 1.28× |
+| routes | `std` hasher instead of `rustc-hash` | 1.10× | 1.12× |
+| routes | Cargo's default release profile | 1.02× | 1.01× |
+| tally | System allocator instead of `mimalloc` | 1.33× | 1.47× |
+| tally | Owned strings instead of borrowed | 1.10× | 1.00× |
+| tally | Cargo's default release profile | 1.05× | 1.02× |
+| tally | All three together | 1.60× | 1.66× |
+
+The 1.25 limit therefore separates the hasher in decode, the lock in routes and the allocator in tally. It cannot see the release profile on these workloads, and it cannot see the hasher in routes. The tally reference keeps `std`'s hasher because clients choose its keys. A faster unkeyed hasher there passes the time check, so the reviewer has to judge the exposure. No agent has run this suite yet. Check for ceiling effects before relying on it.
 
 ## Run a paired experiment
 

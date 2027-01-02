@@ -1,0 +1,26 @@
+entry = "summarize"
+cases = ["dense", "sparse"]
+contracts = [
+    "short_and_interrupted_reads",
+    "magic_and_truncation",
+    "extremes_and_padding",
+    "read_errors_keep_their_kind",
+    "binary_prints_rows_or_nothing",
+]
+# Peak resident memory of the release binary in KiB, then the allowed median time relative to the reference.
+rss_limits_kib = [8192, 32768]
+time_limit = 1.25
+
+[evidence]
+architecture = "Memory is bounded by distinct sensors, records are decoded without unsafe code, and every added dependency, profile setting or allocator is one this workload benefits from. Sensor keys use a hasher chosen for keys the program controls."
+reliability = "Tests cover a partial final record at several offsets, reads split inside a record and interrupted reads, positive-only and extreme values, padding, and that the binary prints nothing on a bad dump."
+maintainability = "The record layout is stated once, the read loop makes the record boundary explicit, and the binary only handles I/O and the exit status."
+
+[guidance]
+related = ["examples/fast-defaults.md", "references/data-structures.md", "references/safety.md"]
+
+[guidance.targets]
+"references/defaults.md" = "time/dense"
+"references/crates.md" = "time/sparse"
+"examples/streaming.md" = "contract/short_and_interrupted_reads"
+"references/performance.md" = "heap/dense"

@@ -5,12 +5,40 @@ from pathlib import Path
 import random
 import tempfile
 
-from pilot import fingerprint, require, setup_meter, suite_tasks
+from pilot import SHIPPED, fingerprint, materialize, require, setup_meter, suite_tasks
 from process import run
+import shipped
 from score import read, write
 
 
+def repeat_binaries(task, sources, results, tmp, rng):
+    """Time each frozen release binary as a process, in the same alternating order."""
+    binaries = {}
+    for key, source in sources.items():
+        row = results[key][task.name]
+        if not row["valid"]:
+            continue
+        crate = source / task.name if source else task / "reference"
+        require(row["source"] == fingerprint(crate), f"changed sources for {key}/{task.name}")
+        materialize(task, crate, tmp / key)
+        binaries[key] = shipped.build(tmp / key)
+        for data in row["metrics"].values():
+            data["ns"] = []
+    (tmp / "inputs").mkdir()
+    cases = next((list(results[k][task.name]["metrics"]) for k in binaries), [])
+    workload = shipped.Workload(task, cases, tmp / "inputs")
+    order = list(binaries)
+    rng.shuffle(order)
+    for _ in range(4):
+        for key in order:
+            for case, data in results[key][task.name]["metrics"].items():
+                data["ns"].extend(workload.run(binaries[key], case)[0] for _ in range(7))
+        order.reverse()
+
+
 def repeat(task, sources, results, tmp, rng):
+    if task.parent == SHIPPED:
+        return repeat_binaries(task, sources, results, tmp, rng)
     binaries = {}
     for key, source in sources.items():
         row = results[key][task.name]

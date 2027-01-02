@@ -2,6 +2,16 @@
 
 Pick the input size, memory limit and latency or throughput target. Start with a sequential pass. Preserve ordering, overflow behavior and validation.
 
+## Pick the tier
+
+| Tier | What | Rule |
+|---|---|---|
+| Default | [Release profile, allocator, hasher, borrowed decoding, runtime, lints](defaults.md) and the table below | Apply in new code. No benchmark required. Say which ones went in |
+| Keep | Choices an existing workspace already made | Leave them. Change one for a stated reason, in its own commit |
+| Measure | `unsafe`, SIMD, lock-free structures, custom pools, forced inlining, `target-cpu=native`, PGO, `parking_lot` | [Baseline, correctness check and comparison](#compare-implementations) first. Keep the safe or portable path |
+
+A default is cheap to apply and cheap to undo. A measured change costs review time, portability or a correctness argument, so it needs a number.
+
 | Need | Use |
 |---|---|
 | First match, existence, one winner | `find`, `any`, `max_by_key` |
@@ -57,8 +67,8 @@ At 1,000 requests/s for 60 s, 54,000 successes and 6,000 rejections give 900 suc
 
 - **Iteration** — `cargo check -p PACKAGE` and focused tests. Slow build → `cargo build -p PACKAGE --timings` and `cargo tree -e features`.
 - **Unexpected optimization or disk use** — Check the [active profile](cargo.md#check-the-active-profile). For disposable builds, `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 cargo test --profile test` saves space with the usual test inheritance. Keep debug assertions on for development.
-- **Shipping** — `cargo build --release -p PACKAGE --bin NAME` or the production profile. Match deployment features, target and lockfile. Run `cargo test --release -p PACKAGE` for optimization or debug assertion differences.
-- **Tuning** — Try one change to the [release profile](https://doc.rust-lang.org/cargo/reference/profiles.html) in the workspace root. Keep normal builds intact.
+- **Shipping** — `cargo build --release -p PACKAGE --bin NAME` or the production profile. New projects start from the [default release profile](defaults.md#release-profile). Match deployment features, target and lockfile. Run `cargo test --release -p PACKAGE` for optimization or debug assertion differences.
+- **Tuning an existing profile** — Try one change to the [release profile](https://doc.rust-lang.org/cargo/reference/profiles.html) in the workspace root. Keep normal builds intact.
 
 ```toml
 [profile.measure]
@@ -66,4 +76,4 @@ inherits = "release"
 lto = "thin"
 ```
 
-Run `cargo build --profile measure -p PACKAGE --bin NAME`. Compare with release. Then replace the LTO line with `codegen-units = 1` and repeat. Weigh the gain against build time and binary size. Keep overflow, panic and portability guarantees. Use [`target-cpu=native`](https://doc.rust-lang.org/rustc/codegen-options/index.html#target-cpu) only on known compatible machines.
+Run `cargo build --profile measure -p PACKAGE --bin NAME`. Compare with release. Then replace the LTO line with `codegen-units = 1` and repeat. Weigh the gain against build time and binary size. Keep overflow, panic and portability guarantees. Use [`target-cpu=native`](https://doc.rust-lang.org/rustc/codegen-options/index.html#target-cpu) only on known compatible machines. For a stable, representative workload, [`cargo-pgo`](crates.md#tooling) comes after everything above.

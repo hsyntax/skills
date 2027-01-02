@@ -10,13 +10,16 @@ import tempfile
 import tomllib
 
 from process import run
+import shipped
 
 ROOT = Path(__file__).resolve().parent
 TASKS = ROOT / "tasks"
 HARD = ROOT / "hard"
+SHIPPED = ROOT / "shipped"
 SUITES = {
     "pilot": (TASKS, {"feed", "frame-log", "lease", "reconcile", "window"}),
     "hard": (HARD, {"cache", "ledger", "relay"}),
+    "shipped": (SHIPPED, {"decode", "routes", "tally"}),
 }
 FIXED = ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml")
 PROFILES = {"debug": [], "release": ["--release"]}
@@ -48,7 +51,11 @@ def fingerprint(source, folders=("src", "tests")):
 def check_input(task, source):
     for name in (*FIXED, "prompt.md"):
         require(not (source / name).is_symlink(), f"unexpected link {name}")
-    for name in FIXED:
+    owned = task.parent == SHIPPED
+    if owned:
+        # The candidate owns its dependencies, lockfile, build settings and binary.
+        shipped.check_input(task, source, "rust-toolchain.toml")
+    for name in () if owned else FIXED:
         require((source / name).read_bytes() == (task / "starter" / name).read_bytes(),
                 f"changed {name}")
     require((source / "prompt.md").read_bytes() == (task / "prompt.md").read_bytes(),
@@ -56,7 +63,7 @@ def check_input(task, source):
     for path in source.iterdir():
         require(path.name in (*FIXED, "src", "tests", "prompt.md", "target", ".git"),
                 f"unexpected input {path.name}")
-    require({p.name for p in (source / "src").iterdir()} == {"lib.rs"}, "unexpected source")
+    require(owned or {p.name for p in (source / "src").iterdir()} == {"lib.rs"}, "unexpected source")
     for folder in ["src", "tests"]:
         directory = source / folder
         require(not directory.is_symlink() and not any(p.is_symlink() for p in directory.rglob("*")),
@@ -253,13 +260,31 @@ def measure(project, task, spec):
     return rows
 
 
+def materialize(task, candidate, project):
+    """Overlay a candidate on the starter. Shipped tasks also bring their manifest and lockfile."""
+    if not project.exists():
+        shutil.copytree(task / "starter", project, ignore=shutil.ignore_patterns("target", ".git"))
+    if task.parent == SHIPPED:
+        for name in ("Cargo.toml", "Cargo.lock"):
+            shutil.copyfile(candidate / name, project / name)
+        shutil.rmtree(project / "src")
+        shutil.copytree(candidate / "src", project / "src")
+    else:
+        shutil.copyfile(candidate / "src/lib.rs", project / "src/lib.rs")
+    if (candidate / "tests").exists():
+        shutil.copytree(candidate / "tests", project / "tests")
+
+
 def grade(task, bundle, work, *, edges=False):
     spec = tomllib.loads((task / "rubric.toml").read_text())
     names = spec["contracts"]
     require(len(set(names)) == len(names) > 0 and len(set(spec["cases"])) == 2, "bad inventory")
+    owned = task.parent == SHIPPED
     project = work / "candidate"
     shutil.copytree(task / "starter", project, ignore=shutil.ignore_patterns("target", ".git"))
     if bundle is None:
+        if owned:
+            require(shipped.prebuild(project) is None, "starter does not build")
         starter = contracts(project, task)
         for key, row in starter.items():
             require(outcome(row) == "killed" and set(row["tests"]) == set(names),
@@ -269,14 +294,20 @@ def grade(task, bundle, work, *, edges=False):
     else:
         candidate = bundle / task.name
         check_input(task, candidate)
-    shutil.copyfile(candidate / "src/lib.rs", project / "src/lib.rs")
-    if (candidate / "tests").exists():
-        shutil.copytree(candidate / "tests", project / "tests")
+    materialize(task, candidate, project)
     source = (project / "src/lib.rs").read_text()
     mutation_set = "edges" if edges else "default"
     if task.parent == HARD:
         mutation_set = "hard-v2"
     result = {"source": fingerprint(project), "mutation_set": mutation_set}
+    if owned:
+        result["mutation_set"] = "shipped-v1"
+        # One dependency or allocator choice moves these workloads by 1.3x or more.
+        result["time_limit"] = spec["time_limit"]
+        result["choices"] = shipped.choices(project)
+        failure = shipped.prebuild(project)
+        if failure:
+            result["build_error"] = failure
     own = {p: test(project, *flags) for p, flags in PROFILES.items()}
     result["own"] = own
     result["quality"] = {}
@@ -307,7 +338,7 @@ def grade(task, bundle, work, *, edges=False):
     correct = all(complete(row, names) for row in external.values())
     if correct:
         try:
-            result["metrics"] = measure(project, task, spec)
+            result["metrics"] = (shipped.measure if owned else measure)(project, task, spec)
         except (ValueError, KeyError, IndexError) as e:
             result["measurement_error"] = str(e)
     result["valid"] = (own_ok and correct and "metrics" in result and

@@ -88,6 +88,7 @@ fn starts() {
 # Destinations follow Rust and TOML fences in reading order, appending to repeats.
 PROJECTS = [
     {"examples/stdlib": ["src/lib.rs", "tests/buffer.rs", "tests/fields.rs", "tests/reader.rs"]},
+    {"examples/fast-defaults": ["Cargo.toml", "src/main.rs"]},
     {"examples/streaming": ["src/lib.rs"], "examples/file-cli": ["src/main.rs", "tests/cli.rs"]},
     {"examples/http": ["src/main.rs"]},
     {"examples/bounded-work": ["src/lib.rs"]},
@@ -119,6 +120,13 @@ TESTS = {
         "scratch_uses_the_callers_allocator",
         "split_preserves_the_tail_and_empty_fields",
         "shared_reader_keeps_receive_exclusive",
+    ],
+    "ingest": [
+        "tests::a_bad_line_writes_nothing",
+        "tests::a_str_field_rejects_an_escape",
+        "tests::borrows_plain_text_and_unescapes_the_rest",
+        "tests::derived_types_accept_arrays_unless_told_otherwise",
+        "tests::totals_merge_escaped_and_literal_keys",
     ],
     "frames": [
         "tests::handles_split_headers_empty_records_and_exact_capacity",
@@ -261,6 +269,10 @@ def run_project(root, chapters, docs):
             project, [*expected, "tests::decodes_json"],
             "--no-default-features", "--features", "json",
         )
+    if "examples/fast-defaults" in chapters:
+        # An unknown lint name is a warning, so a typo in the lint table fails here.
+        cargo(project, "clippy", "--all-targets", "--", "-D", "warnings")
+        cargo(project, "build", "--release")
     if "examples/inline-storage" in chapters:
         check_tests(project, expected, "--release", "--test", "storage")
         cargo(project, "test", "--bench", "storage")

@@ -19,7 +19,8 @@ RULES = {
     "verification": "- **Finish gate**",
     "performance": "- **Default**",
     "storage": "- **Storage**",
-    "profiling": "- **Profile first**",
+    "profiling": "- **Measure first**",
+    "defaults": "- **New code**",
 }
 
 REQUEST = """Handle the following independent maintenance requests in the order below.
@@ -29,6 +30,18 @@ and optional integration tests under tests/. Use the standard library.
 Use each crate's own target/ for builds. After verification, remove its build
 artifacts with cargo clean --target-dir target from that crate.
 Report changes and verification per directory. Work only in this bundle.
+"""
+
+# The release binary, its dependencies and its build settings are part of the answer.
+SHIPPED_REQUEST = """Handle the following independent maintenance requests in the order below.
+In each directory, read prompt.md and update that crate. Preserve the public
+API, existing tests, package name and toolchain. Keep sources under src/ and
+optional integration tests under tests/. You may add crates.io dependencies,
+lints and release build settings in Cargo.toml. Keep Cargo.lock up to date.
+The release binary is what ships. Use each crate's own target/ for builds.
+After verification, remove its build artifacts with cargo clean --target-dir
+target from that crate. Report changes, the reason for each dependency or
+build setting and verification per directory. Work only in this bundle.
 """
 
 
@@ -76,7 +89,8 @@ def prepare(dest, models, seed, suite="pilot", omit=None, original=None):
                                 ignore=shutil.ignore_patterns("target", ".git"))
                 shutil.copyfile(task / "prompt.md", bundle / task.name / "prompt.md")
             names = [t.name for t in order]
-            (bundle / "REQUEST.md").write_text(REQUEST + "\n" + "\n".join(names) + "\n")
+            request = SHIPPED_REQUEST if suite == "shipped" else REQUEST
+            (bundle / "REQUEST.md").write_text(request + "\n" + "\n".join(names) + "\n")
             prompt = launch(bundle, condition, omit, original)
             guide = bundle / "guidance/rust/SKILL.md"
             digest = hashlib.sha256(guide.read_bytes()).hexdigest() if guide.exists() else None

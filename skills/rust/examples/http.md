@@ -6,11 +6,11 @@ Serve `GET /items/{id}` from one shared catalog. Keep `lookup` independent of HT
 cargo new catalog
 cd catalog
 cargo add axum@0.8 --no-default-features --features http1,tokio
-cargo add tokio@1 --features macros,rt,net
+cargo add tokio@1 --features macros,rt-multi-thread,net
 cargo add --dev tower@0.5 --features util
 ```
 
-Replace `src/main.rs`. The extractor rejects malformed IDs (400) before the handler runs. An unknown numeric ID returns 404.
+Replace `src/main.rs`. A server gets the [multi-thread runtime](../references/defaults.md#runtime-and-threads), so handlers and shared state must be `Send + Sync`. The extractor rejects malformed IDs (400) before the handler runs. An unknown numeric ID returns 404.
 
 ```rust
 use axum::extract::{Path, State};
@@ -37,7 +37,7 @@ fn app(items: Catalog) -> Router {
         .with_state(Arc::new(items))
 }
 
-#[tokio::main(flavor = "current_thread")]
+#[tokio::main]
 async fn main() -> io::Result<()> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:3000").await?;
     axum::serve(listener, app(Catalog::from([(7, "pear")]))).await
@@ -72,4 +72,4 @@ mod tests {
 
 Run `cargo test`. For a socket check, start `cargo run` and request `http://127.0.0.1:3000/items/7`. Expect `pear`. The fixture uses static labels. For runtime data, own the values and response. Clone `Bytes` to share an immutable body cheaply.
 
-Router tests cover extraction and response mapping. Before deployment, enforce and test [TLS and identity policy](../references/safety.md#tls-and-secrets), request limits, deadlines and shutdown on the real network path.
+Router tests cover extraction and response mapping. Before shipping, add the [release profile and allocator](../references/defaults.md). Before deployment, enforce and test [TLS and identity policy](../references/safety.md#tls-and-secrets), request limits, deadlines and shutdown on the real network path.

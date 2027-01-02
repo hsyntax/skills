@@ -1,0 +1,25 @@
+entry = "tally"
+cases = ["wide", "hot"]
+contracts = [
+    "distinct_tags_and_saturating_bytes",
+    "escapes_name_the_same_user_and_tag",
+    "first_bad_line_at_every_thread_count",
+    "thread_counts_agree_with_a_model",
+    "binary_prints_rows_or_the_bad_line",
+]
+# Peak resident memory of the release binary in KiB, then the allowed median time relative to the reference.
+rss_limits_kib = [393216, 393216]
+time_limit = 1.25
+
+[evidence]
+architecture = "Lines are decoded without copying plain strings, work is split across the requested threads at line boundaries and merged once, and every added dependency, allocator, hasher or build setting is justified by this workload. Maps keyed by client-chosen names keep a collision-resistant hasher, or the report says why not."
+reliability = "Tests cover repeated tags within and across requests, an escaped and a plain spelling of one user, each kind of malformed line, the first bad line at several thread counts with blank lines before it, and agreement across thread counts."
+maintainability = "Decoding, the per-thread scan and the merge are separate and small. The allocator is named only in the binary, which otherwise handles arguments, I/O and the exit status."
+
+[guidance]
+related = ["references/crates.md", "references/performance.md", "examples/bounded-work.md"]
+
+[guidance.targets]
+"references/defaults.md" = "contract/escapes_name_the_same_user_and_tag"
+"examples/fast-defaults.md" = "time/wide"
+"references/data-structures.md" = "time/hot"

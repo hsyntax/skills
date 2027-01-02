@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from pilot import HARD, TASKS, check_input, complete, fingerprint, matched_result, measure, outcome
+from pilot import HARD, SHIPPED, TASKS, check_input, complete, fingerprint, matched_result, measure, outcome
 from prepare import SKILL, prepare
 from score import WEIGHTS, blind, read, report, score, write
 
@@ -67,6 +67,43 @@ class Fixtures(unittest.TestCase):
                 self.assertFalse((bundle / "tests").exists())
                 self.assertEqual({p.name for p in (hidden / "work" / name).iterdir()},
                                  {"criteria.json", "prompt.md", "01", "02"})
+
+    def test_shipped_bundles_own_their_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            trial, hidden = Path(temp) / "trial", Path(temp) / "reviews"
+            prepare(trial, ["test"], seed=3, suite="shipped")
+            a, b = read(trial / "assignments.json")["runs"]
+            self.assertEqual(set(a["order"]), {"decode", "routes", "tally"})
+            self.assertIn("crates.io dependencies", (trial / a["run"] / "REQUEST.md").read_text())
+            blind(trial, hidden)
+            self.assertTrue((hidden / "work/tally/01/Cargo.toml").is_file())
+            source = trial / a["run"] / "tally"
+            task = SHIPPED / "tally"
+            self.assertEqual({p.name for p in (source / "src").iterdir()}, {"lib.rs", "main.rs"})
+            manifest = source / "Cargo.toml"
+            original = manifest.read_text()
+            allowed = original + (
+                '\n[profile.release]\nlto = "thin"\n\n[lints.rust]\nunsafe_code = "forbid"\n'
+)
+            allowed = allowed.replace('serde_json = "1"',
+                                      'serde_json = "1"\nmimalloc = { version = "3", default-features = false }')
+            manifest.write_text(allowed)
+            check_input(task, source)
+            for change in (
+                original.replace('serde_json = "1"', 'serde_json = { path = "../vendored" }'),
+                original.replace('serde_json = "1"', 'serde_json = { git = "https://example.test/x" }'),
+                original.replace('name = "tally"', 'name = "other"'),
+                original.replace("debug = 0", "debug = 1"),
+                original + '\n[patch.crates-io]\nserde_json = { path = "x" }\n',
+                original + '\n[build-dependencies]\ncc = "1"\n',
+            ):
+                manifest.write_text(change)
+                with self.assertRaises(ValueError):
+                    check_input(task, source)
+            manifest.write_text(original)
+            (source / "build.rs").write_text("fn main() {}")
+            with self.assertRaises(ValueError):
+                check_input(task, source)
 
     def test_measurement_inventory_with_diagnostics(self):
         spec = {"cases": ["fast", "slow"], "heap_limits": [[1, 1, 1], [1, 1, 1]]}
@@ -153,6 +190,13 @@ class Scoring(unittest.TestCase):
             (folder / "src/lib.rs").write_text("changed")
             with self.assertRaisesRegex(ValueError, "changed review"):
                 report(args)
+
+    def test_shipped_tasks_use_their_own_time_limit(self):
+        ref = {"valid": True, "metrics": {"a": {"ns": [10] * 7}, "b": {"ns": [2] * 7}}}
+        self.row["metrics"] = {"a": {"ns": [13] * 7}, "b": {"ns": [2] * 7}}
+        self.assertEqual(score(self.row, self.review, ref)["points"]["speed"], 10)
+        self.row["time_limit"] = 1.25
+        self.assertEqual(score(self.row, self.review, ref)["points"]["speed"], 5)
 
     def test_unmeasured_and_incorrect(self):
         self.assertIsNone(score(self.row, self.review, None)["total"])

@@ -1,0 +1,13 @@
+model,condition,task,dependencies,dev_dependencies,lto,codegen_units,debug,clippy_lints,unsafe_code,global_allocator,unsafe_blocks
+opus,skill,decode,rustc-hash@2,allocation-counter@0.8.1,thin,1,line-tables-only,7,forbid,False,0
+opus,skill,routes,arc-swap@1 foldhash@0.2.0 memchr@2 mimalloc@3,,thin,1,line-tables-only,7,forbid,True,0
+opus,skill,tally,itoa@1 memchr@2 mimalloc@3 rayon@1 rustc-hash@2 serde@1 serde_json@1,,thin,1,line-tables-only,7,forbid,True,0
+opus,control,decode,rustc-hash@2,,,,,0,,False,0
+opus,control,routes,arc-swap@1 hashbrown@0.17 memchr@2 rustc-hash@2,,,,,0,,False,0
+opus,control,tally,hashbrown@0.17 memchr@2 rayon@1 serde@1 serde_json@1,,fat,1,,0,,False,0
+neon,control,decode,itoa@1,,fat,1,,0,forbid,False,0
+neon,control,routes,arc-swap@1 hashbrown@0.15 itoa@1 memchr@2,,fat,1,,0,forbid,False,0
+neon,control,tally,hashbrown@0.15 itoa@1 memchr@2,serde_json@1,fat,1,,0,forbid,False,0
+neon,skill,decode,rustc-hash@2,,thin,1,line-tables-only,9,forbid,False,0
+neon,skill,routes,arc-swap@1 foldhash@0.2 mimalloc@3,,thin,1,line-tables-only,9,forbid,True,0
+neon,skill,tally,memchr@2 mimalloc@3 serde@1 serde_json@1,,thin,1,line-tables-only,9,forbid,True,0
